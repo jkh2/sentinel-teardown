@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel Teardown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: shop-floor practical, a parts counter that explains itself
+   IDEA: the dealer parts catalog's exploded diagram, made live and rotatable
+   PICTURE: the truck itself, filling the center, coming apart on command
+   COLOUR and TYPE: concrete-grey ground, graphite ink, one shop-red accent; system colours only where systems light up; Barlow Condensed for plate-style headings
+   LAYOUT: systems rail left, truck center, part card right; on phones the truck sits on top and the card rises from the bottom */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9e8e4,#111316);--panel:light-dark(#f6f5f2,#191c20);--line:light-dark(#d4d2cc,#2b2f35);
+  --ink:light-dark(#17191c,#ebe9e4);--mute:light-dark(#5d6168,#9aa0a8);--accent:#c8281e;
+  --stage:light-dark(radial-gradient(ellipse at 50% 38%,#fbfaf7 0%,#dcdad4 70%,#cfccc5 100%),radial-gradient(ellipse at 50% 38%,#2a2e34 0%,#16181c 70%,#0f1113 100%))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:26px;letter-spacing:.01em}
+header h1 span{color:var(--accent)}
+.veh{display:flex;flex-wrap:wrap;gap:6px}
+.veh span{font-size:13px;padding:3px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg);white-space:nowrap}
+.veh span b{font-weight:600}
+.hint{margin-left:auto;font-size:13px;color:var(--mute)}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px 12px 24px}
+.search{width:100%;padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.lbl{font-size:13px;color:var(--mute);margin:16px 4px 6px}
+.sys{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:6px;padding:9px 10px;min-height:44px;display:flex;align-items:center;gap:10px}
+.sys:hover{background:var(--bg)}
+.sys.on{background:var(--bg);border-color:var(--line)}
+.sys i{width:12px;height:12px;border-radius:3px;flex:none}
+.sys em{margin-left:auto;font-style:normal;font-size:13px;color:var(--mute)}
+.plist{margin:2px 0 8px 22px;border-left:2px solid var(--line);padding-left:6px}
+.pi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:4px;padding:6px 8px;font-size:14px;min-height:34px}
+.pi:hover,.pi.on{background:var(--bg)}
+.pi.on{font-weight:600;color:var(--accent)}
+.stage{position:relative;background:var(--stage);overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.14);max-width:calc(100% - 20px)}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:8px 12px;min-height:40px;font-weight:600;font-size:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.tog[aria-pressed=true]{border-color:var(--ink)}
+.rng{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.rng input{width:130px;accent-color:var(--accent)}
+.sw{display:flex;gap:5px}
+.sw button{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);padding:0}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.tip{position:absolute;pointer-events:none;padding:4px 9px;border-radius:4px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;white-space:nowrap;transform:translate(12px,-28px);display:none}
+.legend{position:absolute;top:12px;left:12px;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:none}
+.legend b{color:var(--ink)}
+.card{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
+.card .empty{color:var(--mute);margin-top:40px;text-align:center;padding:0 10px}
+.card .empty h2{font-size:24px;color:var(--ink);margin-bottom:8px}
+.ch{display:flex;align-items:flex-start;gap:10px}
+.ch h2{font-size:28px;flex:1;text-wrap:balance}
+.x{border:0;background:none;font-size:24px;line-height:1;width:40px;height:40px;border-radius:6px;color:var(--mute)}
+.x:hover{background:var(--bg)}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;color:#111;border:0}
+.sec{margin-top:16px}
+.sec h3{font-size:16px;letter-spacing:.02em;color:var(--mute);margin-bottom:4px}
+.sec p{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:5px 9px;font-size:13px;min-height:32px;text-align:left}
+.chip:hover{border-color:var(--ink)}
+.none{color:var(--mute);font-size:14px}
+.warn{background:light-dark(#fbeeed,#2a1a19);border-left:3px solid var(--accent);padding:8px 10px;border-radius:0 6px 6px 0;font-size:14px}
+.spec{font-size:14px}
+.order{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.order a{display:flex;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.order a:hover{border-color:var(--ink)}
+.fine{font-size:13px;color:var(--mute);margin-top:10px}
+.foot{font-size:12px;color:var(--mute);margin:18px 4px 0;line-height:1.45}
+@media(max-width:1100px){.app{grid-template-columns:260px minmax(0,1fr) 330px}}
+@media(max-width:860px){
+  body{overflow:auto}
+  .app{display:flex;flex-direction:column;height:auto;min-height:100dvh}
+  .hint{display:none}
+  .stage{height:56vh;min-height:340px;flex:none;order:1}
+  aside{order:2}
+  aside{border-right:0;border-top:1px solid var(--line)}
+  .card{position:fixed;left:0;right:0;bottom:0;max-height:50vh;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);transform:translateY(105%);transition:transform .25s;z-index:5}
+  .card.open{transform:none}
+  .bar{bottom:8px;gap:6px;padding:6px}
+  .rng input{width:90px}
+}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Sentinel <span>Teardown</span></h1>
+    <div class="veh" aria-label="Vehicle">
+      <span><b>2001</b> Chevrolet Silverado 2500HD</span>
+      <span>Crew Cab · 6.5′ bed</span>
+      <span>8.1L Vortec V8 (L18)</span>
+      <span>Allison 1000 5-speed</span>
+      <span>2WD</span>
+    </div>
+    <div class="hint">Drag to rotate · scroll to zoom · right-drag to pan · click any part</div>
+  </header>
+
+  <aside>
+    <input class="search" id="q" type="search" placeholder="Find a part…" aria-label="Find a part">
+    <div id="results"></div>
+    <div class="lbl">Systems</div>
+    <div id="systems"></div>
+    <p class="foot">The 3D model is a schematic: shapes and positions are approximate, built to show how the parts relate. Part info applies to this configuration in general. Before ordering, check part numbers against your VIN and the RPO codes on the Service Parts sticker in the glovebox (L18 = 8.1L, M74 = Allison 1000).</p>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="c" aria-label="3D model of the truck"></canvas>
+    <div class="legend" id="legend"></div>
+    <div class="tip" id="tip"></div>
+    <div class="bar">
+      <button class="btn primary" id="explodeBtn">Explode</button>
+      <label class="rng">Spread <input type="range" id="spread" min="0" max="100" value="0" aria-label="Explode amount"></label>
+      <button class="btn tog" id="xray" aria-pressed="false">X-ray body</button>
+      <button class="btn" id="reset">Reset view</button>
+      <div class="sw" id="paint" aria-label="Paint colour"></div>
+    </div>
+  </main>
+
+  <section class="card" id="card" aria-live="polite"></section>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------- vehicle constants (meters; +x forward, +y up, +z passenger side) ---------- */
+const FA = 1.7, RA = -2.19, WR = 0.39, TW = 0.86;
+const VEH = '2001 Chevrolet Silverado 2500HD 8.1L';
+
+/* ---------- systems ---------- */
+const SYSTEMS = [
+  ['eng','Engine & accessory drive','#e4572e'],
+  ['ign','Ignition & engine controls','#b06cf0'],
+  ['fuel','Fuel','#f39237'],
+  ['air','Air intake','#8cc63f'],
+  ['exh','Exhaust','#a1887f'],
+  ['cool','Cooling','#2d9cdb'],
+  ['elec','Electrical & charging','#e9cc2c'],
+  ['drv','Drivetrain','#ff5d8f'],
+  ['sus','Suspension','#2fbf9b'],
+  ['str','Steering','#5b7ff0'],
+  ['brk','Brakes','#e63946'],
+  ['whl','Wheels & tires','#8f9aa6'],
+  ['hvac','Heating & A/C','#3cc7d9'],
+  ['lit','Lighting','#f5c46b'],
+  ['int','Interior & controls','#c28f6b'],
+  ['body','Body & frame','#b4bcc4'],
+];
+const SYS = Object.fromEntries(SYSTEMS.map(([k,n,c])=>[k,{k,n,c}]));
+
+/* ---------- geometry spec helpers ---------- */
+const B  = (p,s,o={}) => ({t:'box',p,s,...o});
+const Cy = (p,r,len,axis='y',o={}) => ({t:'cyl',p,r,len,axis,...o});
+const R  = (a,b,r,o={}) => ({t:'rod',a,b,r,...o});
+const Tb = (pts,r,o={}) => ({t:'tube',pts,r,...o});
+const Sp = (p,r,o={}) => ({t:'sph',p,r,...o});
+const To = (p,Rr,r,axis='z',o={}) => ({t:'tor',p,R:Rr,r,axis,...o});
+const Ex = (shape,depth,z,o={}) => ({t:'ext',shape,depth,z,...o});
+const LR = f => [...[].concat(f(1)), ...[].concat(f(-1))];
+const X4 = [1.48,1.64,1.80,1.96];
+
+function archShape(x0,x1,ax,yb,yt){ // side panel with a wheel arch centered at ax
+  const s = new THREE.Shape(), r=0.45, cy=0.45, a=Math.asin((yb-cy)/r), dx=Math.sqrt(r*r-(yb-cy)**2);
+  s.moveTo(ax+dx,yb); s.absarc(ax,cy,r,a,Math.PI-a,false); s.lineTo(x0,yb); s.lineTo(x0,yt); s.lineTo(x1,yt); s.lineTo(x1,yb); s.closePath(); return s;
+}
+function greenhouse(){ const s=new THREE.Shape(); s.moveTo(-0.92,1.45); s.lineTo(1.22,1.45); s.lineTo(0.62,1.9); s.lineTo(-0.9,1.9); s.closePath(); return s; }
+function wheel(x,s){ const z=s*TW; return [To([x,WR,z],0.29,0.1,'z',{c:'rubber',sc:[1,1,1.25]}), Cy([x,WR,z],0.2,0.22,'z',{c:'alum'}), Cy([x,WR,z+s*0.11],0.09,0.02,'z',{c:'chrome'})]; }
+function fan(){ const out=[Cy([2.23,0.88,0],0.07,0.07,'x',{c:'alum'})]; for(let i=0;i<7;i++){const a=i/7*Math.PI*2; out.push(B([2.28,0.88+Math.sin(a)*0.13,Math.cos(a)*0.13],[0.012,0.08,0.2],{rot:[a+Math.PI/2,0,0],c:'plastic'}));} return out; }
+const belt = [[1.045,-0.27],[0.955,0],[1.07,0.27],[1.0,0.335],[0.66,0.34],[0.6,0.26],[0.615,0],[0.79,-0.24],[0.985,-0.335]].map(([y,z])=>[2.19,y,z]);
+
+/* ---------- parts: id, name, systems, explode group, default material, geometry, info ---------- */
+const P = [
+/* BODY & FRAME */
+{id:'frame',n:'Frame',s:['body','sus'],x:'frame',c:'dark',g:()=>[...LR(s=>[B([0.575,0.6,s*0.47],[3.75,0.2,0.07]),B([-1.425,0.67,s*0.47],[0.3,0.2,0.07],{rot:[0,0,-0.51]}),B([-2.425,0.74,s*0.47],[1.75,0.2,0.07])]),B([2.42,0.6,0],[0.06,0.1,0.94]),B([FA,0.44,0],[0.12,0.08,0.94]),B([-0.97,0.66,0],[0.06,0.06,0.94]),B([-1.9,0.78,0],[0.06,0.06,0.94]),B([-3.25,0.74,0],[0.06,0.12,0.94])],
+ what:'The ladder-type steel chassis that carries everything: body, powertrain, suspension and load. On the GMT800 trucks the front section is fully boxed; the rear section kicks up over the rear axle.',
+ loc:'Full length of the truck, under the cab and bed.',fail:'Rust-through or cracks compromise mounting points for suspension, steering and body. That is a safety and inspection issue, not a bolt-on repair.',
+ issue:'Check the rear section, crossmembers and spring hangers for scale rust in salt-belt trucks.',needs:[]},
+{id:'mounts',n:'Body mounts',s:['body'],x:'frame',c:'rubber',g:()=>LR(s=>[1.15,0.2,-0.85].map(x=>B([x,0.76,s*0.47],[0.08,0.08,0.09])).concat([-1.9,-2.9].map(x=>B([x,0.88,s*0.47],[0.08,0.08,0.09])))),
+ what:'Rubber-insulated mounts that bolt the cab and cargo box to the frame and soak up vibration.',loc:'Between the frame rails and the cab/bed floor.',fail:'Worn or rusted mounts cause clunks, a sagging cab corner, and misaligned doors.',needs:['frame']},
+{id:'cab',n:'Cab shell (crew cab)',s:['body'],x:'body',c:'paint',whole:true,g:()=>[B([0.165,1.145,0],[2.23,0.61,1.96]),Ex(greenhouse(),1.86,-0.93,{c:'glass'}),B([-0.14,1.925,0],[1.56,0.05,1.92]),...LR(s=>[R([1.22,1.45,s*0.95],[0.62,1.9,s*0.95],0.03),B([0.17,1.68,s*0.955],[0.08,0.46,0.04]),B([-0.9,1.68,s*0.955],[0.08,0.46,0.04])])],
+ what:'The welded steel passenger compartment with roof, floor pan, pillars and glass. It provides crash structure and holds the seats, dash and controls.',loc:'Center of the truck, behind the hood.',fail:'Structural rust in the floor pans or cab corners lets water in and weakens the shell.',
+ issue:'Cab corners and rocker panels are well-known rust spots on GMT800 trucks.',needs:['frame','mounts']},
+{id:'doorsF',n:'Front doors',s:['body'],x:'body',c:'paint',g:()=>LR(s=>[B([0.7,1.15,s*1.0],[0.98,0.58,0.05]),B([0.35,1.3,s*1.03],[0.1,0.03,0.02],{c:'chrome'})]),
+ what:'Driver and passenger doors with window regulators, latches, locks and (if equipped) power window and lock motors.',loc:'Front of the cab.',fail:'Worn hinge pins make the door sag and hard to latch; failed regulators drop the window.',needs:['cab','harness']},
+{id:'doorsR',n:'Rear doors',s:['body'],x:'body',c:'paint',g:()=>LR(s=>[B([-0.38,1.15,s*1.0],[1.08,0.58,0.05]),B([-0.72,1.3,s*1.03],[0.1,0.03,0.02],{c:'chrome'})]),
+ what:'Full-size rear doors unique to the crew cab, giving access to the rear bench.',loc:'Rear of the cab.',fail:'Same failure modes as the fronts: hinges, latches, regulators.',needs:['cab','harness']},
+{id:'hood',n:'Hood',s:['body'],x:'body',c:'paint',g:()=>[B([1.9,1.27,0],[1.24,0.05,1.84],{rot:[0,0,-0.03]})],
+ what:'Steel panel covering the engine bay, held by hinges, a latch and gas or spring props.',loc:'Front, over the engine.',fail:'A failed latch or release cable can lock you out of the engine bay.',needs:['frame']},
+{id:'fenders',n:'Front fenders',s:['body'],x:'body',c:'paint',g:()=>[Ex(archShape(1.283,2.5,FA,0.62,1.25),0.14,0.86),Ex(archShape(1.283,2.5,FA,0.62,1.25),0.14,-1.0)],
+ what:'Bolt-on sheet metal covering the front wheels. Inner fender liners keep road spray out of the engine bay.',loc:'Either side of the hood.',fail:'Mostly cosmetic, but missing liners let water and grit reach wiring and modules.',needs:['frame']},
+{id:'grille',n:'Grille',s:['body'],x:'body',c:'dark',g:()=>[B([2.53,1.02,0],[0.04,0.3,1.25]),B([2.555,1.02,0],[0.02,0.05,1.32],{c:'chrome'})],
+ what:'Front opening that lets air reach the A/C condenser, radiator and transmission cooler, and carries the bowtie emblem.',loc:'Front center.',fail:'A blocked grille cuts airflow and raises engine and transmission temperatures when towing.',needs:['frame']},
+{id:'bumperF',n:'Front bumper',s:['body'],x:'body',c:'chrome',g:()=>[B([2.63,0.64,0],[0.1,0.22,2.0])],
+ what:'Chrome steel bumper bolted to the frame horns with brackets.',loc:'Front of the truck.',fail:'Bent brackets push the bumper into the grille and lamps.',needs:['frame']},
+{id:'bed',n:'Cargo box (6.5′ bed)',s:['body'],x:'body',c:'paint',g:()=>[B([-2.17,0.95,0],[2.36,0.04,1.8],{c:'dark'}),B([-1.0,1.18,0],[0.05,0.46,1.9]),Ex(archShape(-3.35,-0.98,RA,0.62,1.42),0.1,0.9),Ex(archShape(-3.35,-0.98,RA,0.62,1.42),0.1,-1.0),...LR(s=>B([-2.17,1.43,s*0.95],[2.38,0.03,0.12]))],
+ what:'The 6.5-foot "short box" steel cargo bed with inner wheel tubs, bolted to the frame. The fuel filler is in the driver-side bedside.',loc:'Behind the cab.',fail:'Rust at the wheel arches and front corners; loose bed bolts cause rattles.',needs:['frame','mounts']},
+{id:'tailgate',n:'Tailgate',s:['body'],x:'body',c:'paint',g:()=>[B([-3.37,1.18,0],[0.05,0.46,1.8])],
+ what:'Drop-down rear gate held by side cables, latches and hinge pivots.',loc:'Rear of the bed.',fail:'Broken support cables let it drop past level; worn latches rattle or won\'t release.',needs:['bed']},
+{id:'bumperR',n:'Rear step bumper',s:['body'],x:'body',c:'chrome',g:()=>[B([-3.45,0.66,0],[0.12,0.18,1.98])],
+ what:'Chrome step bumper bolted to the frame. Light ball-mount towing only; heavy towing goes through the frame-mounted receiver hitch.',loc:'Rear of the truck.',fail:'Rusted brackets let the bumper sag.',needs:['frame']},
+{id:'mirrors',n:'Outside mirrors',s:['body'],x:'body',c:'black',g:()=>LR(s=>[B([1.12,1.55,s*1.1],[0.08,0.2,0.16]),R([1.15,1.5,s*0.98],[1.12,1.52,s*1.04],0.02)]),
+ what:'Door-mounted side mirrors, power-adjusted on many trims, with optional fold-out towing heads.',loc:'Front doors.',fail:'Broken glass or failed adjust motors.',needs:['doorsF']},
+
+/* INTERIOR */
+{id:'dash',n:'Instrument panel (dash)',s:['int'],x:'int',c:'plastic',g:()=>[B([1.08,1.25,0],[0.32,0.2,1.86])],
+ what:'The molded dash structure that houses the gauge cluster, radio, HVAC controls, air ducts and the passenger airbag.',loc:'Front of the cab.',fail:'Cracks are cosmetic; the components inside it fail on their own.',needs:['cab']},
+{id:'seats',n:'Seats (front & rear bench)',s:['int'],x:'int',c:'plastic',g:()=>[...LR(s=>[B([0.5,1.0,s*0.45],[0.5,0.12,0.55]),B([0.22,1.3,s*0.45],[0.1,0.55,0.55],{rot:[0,0,-0.1]})]),B([-0.55,1.0,0],[0.5,0.12,1.75]),B([-0.82,1.3,0],[0.1,0.55,1.75],{rot:[0,0,-0.1]})],
+ what:'Front seats (bench or buckets depending on trim) and the full-width rear bench of the crew cab, bolted to the floor with seat-belt anchors.',loc:'Inside the cab.',fail:'Worn bolsters and broken seat frames or track mechanisms.',needs:['cab']},
+{id:'cluster',n:'Instrument cluster',s:['int','elec'],x:'int',c:'black',g:()=>[B([1.0,1.36,-0.42],[0.05,0.12,0.32])],
+ what:'Gauges (speed, tach, fuel, temp, oil pressure, volts, trans temp) and warning lights. It reads sensor data from the PCM and other modules over the vehicle data line.',loc:'Dash, in front of the driver.',fail:'Dead or erratic gauges, warning lights out. Check the module data and the sensor before replacing the cluster.',needs:['harness','pcm','ipfuse']},
+{id:'ipfuse',n:'Instrument panel fuse block',s:['elec','int'],x:'int',c:'black',g:()=>[B([0.95,1.1,-0.9],[0.04,0.15,0.13])],
+ what:'Fuses and relays for interior circuits: radio, power windows and locks, cluster, HVAC blower and more.',loc:'Driver end of the dash (behind a cover, reached with the door open).',fail:'A blown fuse kills only its circuit. A fuse that blows again points to a short downstream.',needs:['battery','harness']},
+{id:'ignsw',n:'Ignition switch & lock cylinder',s:['elec','int'],x:'int',c:'chrome',g:()=>[Cy([1.0,1.2,-0.3],0.03,0.06,'x')],
+ what:'The key switch on the steering column that powers the run, accessory and crank circuits and signals the starter. GM\'s Passlock anti-theft works through the lock cylinder.',loc:'Steering column.',fail:'No-crank, no-start, or the security light flashing and the engine cutting out.',needs:['battery','ipfuse']},
+
+/* LIGHTING */
+{id:'headlamps',n:'Headlamps',s:['lit'],x:'lit',c:'lens',g:()=>LR(s=>B([2.51,1.1,s*0.8],[0.06,0.17,0.3])),
+ what:'Composite headlamp assemblies with replaceable bulbs for low and high beam.',loc:'Front corners.',fail:'Yellowed lenses cut output; a dead lamp is usually a bulb, then the switch or ground.',needs:['harness','ufuse']},
+{id:'parklamps',n:'Park & turn lamps',s:['lit'],x:'lit',c:'amber',g:()=>LR(s=>B([2.5,0.92,s*0.82],[0.05,0.07,0.28])),
+ what:'Amber front parking and turn-signal lamps.',loc:'Below the headlamps.',fail:'Fast blinking on one side usually means a burned-out bulb on that side.',needs:['harness']},
+{id:'taillamps',n:'Tail lamps',s:['lit'],x:'lit',c:'red',g:()=>LR(s=>B([-3.36,1.22,s*0.96],[0.04,0.34,0.1])),
+ what:'Combined stop, tail, turn and reverse lamps in the rear of the bedsides.',loc:'Rear corners of the bed.',fail:'Corroded sockets and grounds are the common cause, especially with trailer wiring.',needs:['harness']},
+{id:'chmsl',n:'Third brake light (CHMSL)',s:['lit'],x:'lit',c:'red',g:()=>[B([-0.93,1.955,0],[0.04,0.04,0.26])],
+ what:'High-mounted stop lamp on the back of the cab roof, often with cargo lamps.',loc:'Top rear of the cab.',fail:'Leaking seals let water into the cab headliner.',needs:['harness']},
+
+/* ENGINE */
+{id:'block',n:'Engine block — 8.1L Vortec (L18)',s:['eng'],x:'eng',c:'eng',g:()=>[B([1.73,0.8,0],[0.72,0.36,0.46])],
+ what:'The cast-iron big-block V8 (496 cu in) that is the heart of the truck. It houses the cylinders, crankshaft and camshaft, with coolant and oil passages cast in.',loc:'Engine bay, centered between the frame rails.',fail:'Cracks or worn bores mean rebuild or replacement; everything else on the engine bolts to it.',
+ spec:'Rated 340 hp / 455 lb-ft. Firing order 1-8-4-3-6-5-7-2. Sequential port fuel injection.',needs:['mounts_e']},
+{id:'rotating',n:'Crankshaft, rods & pistons',s:['eng'],x:'eng',c:'steel',ex:[0,-0.55,0],g:()=>[Cy([1.73,0.68,0],0.06,0.7,'x'),...X4.flatMap((x,i)=>LR(s=>Cy([x+(s>0?0.04:0),0.86,s*0.17],0.05,0.08,'y',{rot:[s*0.55,0,0]})))],
+ what:'The rotating assembly that turns combustion pressure into torque: pistons push connecting rods, which spin the crankshaft.',loc:'Inside the block.',fail:'Spun bearings or broken parts cause a knock and usually a rebuild.',needs:['block','oilpump']},
+{id:'cam',n:'Camshaft & valvetrain',s:['eng'],x:'eng',c:'steel',ex:[0,0.25,0],g:()=>[Cy([1.73,0.98,0],0.03,0.66,'x'),...LR(s=>X4.map(x=>Cy([x,1.06,s*0.24],0.008,0.16,'y',{rot:[s*0.55,0,0]})))],
+ what:'The cam in the block, driven by the timing chain, opens the valves through lifters, pushrods and rocker arms.',loc:'Center of the block, in the V.',fail:'A collapsed lifter or bent pushrod causes ticking and misfire.',needs:['block','timing','oilpump']},
+{id:'heads',n:'Cylinder heads',s:['eng'],x:'eng',c:'eng',g:()=>LR(s=>B([1.73,1.0,s*0.3],[0.66,0.14,0.2],{rot:[s*0.55,0,0]})),
+ what:'Cast-iron heads holding the intake and exhaust valves, springs and spark plugs; they seal the top of each cylinder with the head gaskets.',loc:'Top of each cylinder bank.',fail:'A head gasket leak shows up as coolant loss, white smoke or overheating.',needs:['block','cam']},
+{id:'valvecovers',n:'Valve covers',s:['eng'],x:'eng',c:'black',g:()=>LR(s=>B([1.73,1.1,s*0.38],[0.62,0.06,0.15],{rot:[s*0.55,0,0]})),
+ what:'Covers that seal the rocker arms; the ignition coils mount on top of them.',loc:'Top of each head.',fail:'Gasket leaks drip oil onto the exhaust manifolds (burning-oil smell).',needs:['heads']},
+{id:'intake',n:'Intake manifold',s:['eng','air'],x:'eng',c:'alum',g:()=>[B([1.73,1.13,0],[0.6,0.1,0.34])],
+ what:'Distributes incoming air from the throttle body to all eight intake ports; the fuel rails and injectors mount to it.',loc:'Top of the engine, in the V between the heads.',fail:'Gasket leaks cause vacuum leaks (lean codes, rough idle) or coolant leaks.',needs:['heads','throttle']},
+{id:'oilpan',n:'Oil pan',s:['eng'],x:'eng',c:'dark',g:()=>[B([1.76,0.55,0],[0.62,0.16,0.4])],
+ what:'The sump that holds the engine oil and the oil pump pickup.',loc:'Bottom of the engine.',fail:'A damaged pan or leaking gasket loses oil; low oil starves the bearings.',needs:['block']},
+{id:'oilpump',n:'Oil pump',s:['eng'],x:'eng',c:'steel',ex:[0,-0.35,0],g:()=>[B([1.95,0.58,0],[0.12,0.08,0.14])],
+ what:'Crank-driven pump that pushes oil through the filter to the bearings, cam and lifters.',loc:'Inside the oil pan.',fail:'Low or zero oil pressure, which destroys the engine within minutes.',needs:['rotating','oilpan']},
+{id:'oilfilter',n:'Oil filter',s:['eng'],x:'eng',c:'oilf',g:()=>[Cy([1.58,0.6,0.29],0.05,0.13,'y')],
+ what:'Spin-on filter that strains debris from the oil before it reaches the bearings.',loc:'Lower side of the block.',fail:'A clogged filter goes into bypass and lets unfiltered oil through.',needs:['oilpump']},
+{id:'timing',n:'Timing cover & chain',s:['eng'],x:'eng',c:'dark',g:()=>[B([2.1,0.85,0],[0.04,0.3,0.3])],
+ what:'The chain links the crankshaft to the camshaft to keep the valves in time; the cover seals it and holds the front crank seal.',loc:'Front of the engine.',fail:'A stretched chain throws off cam timing and can set cam/crank correlation codes.',needs:['rotating']},
+{id:'balancer',n:'Harmonic balancer',s:['eng'],x:'eng',c:'steel',g:()=>[Cy([2.14,0.72,0],0.1,0.06,'x')],
+ what:'Damped pulley on the crank nose that soaks up crankshaft vibration and drives the serpentine belt.',loc:'Front of the engine, low.',fail:'A separating rubber ring causes wobble, belt problems and possible crank damage.',needs:['rotating']},
+{id:'flexplate',n:'Flexplate',s:['eng','drv'],x:'eng',c:'steel',ex:[-0.3,0,0],g:()=>[Cy([1.34,0.72,0],0.21,0.02,'x')],
+ what:'A thin plate bolted to the back of the crankshaft that drives the torque converter. It carries the ring gear the starter engages.',loc:'Between the engine and transmission.',fail:'Cracks cause a knock at idle; broken ring-gear teeth cause starter grinding.',needs:['rotating']},
+{id:'mounts_e',n:'Engine mounts',s:['eng'],x:'eng',c:'rubber',g:()=>LR(s=>B([1.78,0.68,s*0.33],[0.12,0.1,0.1])),
+ what:'Rubber-isolated mounts that hold the engine to the frame crossmember and absorb vibration and torque.',loc:'Each side of the block.',fail:'Broken mounts let the engine lift under load, causing clunks and stressing hoses and the exhaust.',needs:['frame']},
+{id:'belt',n:'Serpentine belt',s:['eng'],x:'eng',c:'rubber',g:()=>[Tb(belt,0.008,{closed:true})],
+ what:'One ribbed belt, driven by the harmonic balancer, that turns the water pump, alternator, power steering pump and A/C compressor.',loc:'Front of the engine.',fail:'A broken belt stops the water pump, alternator and steering assist all at once. Pull over: overheating follows fast.',needs:['balancer','tensioner']},
+{id:'tensioner',n:'Belt tensioner & idler',s:['eng'],x:'eng',c:'steel',g:()=>[Cy([2.19,0.8,-0.2],0.04,0.04,'x'),R([2.16,0.8,-0.2],[2.13,0.88,-0.1],0.015)],
+ what:'A spring-loaded pulley that keeps the serpentine belt tight, plus an idler pulley that routes it.',loc:'Front of the engine.',fail:'Weak springs or worn bearings cause squeal, chirp and belt slip.',needs:['block']},
+
+/* IGNITION & ENGINE CONTROLS */
+{id:'pcm',n:'Powertrain control module (PCM)',s:['ign','elec'],x:'elec',c:'alum',g:()=>[B([1.72,1.06,-0.74],[0.18,0.14,0.04])],
+ what:'The engine computer. It reads every engine sensor and controls fuel injection, spark timing, idle, the electronic throttle and the charging output. On this truck the Allison has its own TCM, and the two talk to each other.',loc:'Driver side of the engine bay (approximate).',fail:'No-start, no communication, or many unrelated codes. Rule out power, grounds and wiring before replacing it, and a replacement must be programmed to the VIN.',needs:['battery','ufuse','harness']},
+{id:'coils',n:'Ignition coils (8)',s:['ign'],x:'ign',c:'black',g:()=>LR(s=>X4.map(x=>B([x,1.1,s*0.47],[0.06,0.08,0.05]))),
+ what:'One coil per cylinder, fired by the PCM, steps 12 volts up to the high voltage that jumps the spark plug gap.',loc:'Brackets on the valve covers.',fail:'A weak coil causes a misfire on that cylinder (P0301–P0308). Swap the coil to another cylinder to confirm.',needs:['pcm','harness']},
+{id:'plugwires',n:'Spark plug wires',s:['ign'],x:'ign',c:'red',g:()=>LR(s=>X4.map(x=>Tb([[x,1.06,s*0.47],[x+0.03,1.0,s*0.53],[x,0.93,s*0.49]],0.009))),
+ what:'Short leads that carry the spark from each coil to its plug.',loc:'Between the coils and the plugs.',fail:'Wires burned on the exhaust manifolds cause misfires.',needs:['coils']},
+{id:'plugs',n:'Spark plugs (8)',s:['ign'],x:'ign',c:'chrome',g:()=>LR(s=>X4.map(x=>Cy([x,0.92,s*0.45],0.012,0.08,'z'))),
+ what:'Fire the air-fuel mixture in each cylinder.',loc:'Outer sides of the cylinder heads.',fail:'Worn plugs cause misfire, hard starts and lost fuel economy.',needs:['plugwires','heads']},
+{id:'ckp',n:'Crankshaft position sensor',s:['ign'],x:'ign',c:'black',g:()=>[Cy([1.6,0.68,0.27],0.018,0.06,'z')],
+ what:'Reads a reluctor on the crankshaft so the PCM knows engine speed and position for spark and injection.',loc:'Side of the block.',fail:'Stalling or a crank/no-start with no tach movement while cranking.',needs:['pcm','rotating']},
+{id:'cmp',n:'Camshaft position sensor',s:['ign'],x:'ign',c:'black',g:()=>[Cy([1.4,1.02,0],0.018,0.06,'y')],
+ what:'Tells the PCM which cylinder is on its compression stroke, for sequential injection timing.',loc:'Top rear of the engine (approximate).',fail:'Cam-sensor codes; harder starts.',needs:['pcm','cam']},
+{id:'knock',n:'Knock sensor',s:['ign'],x:'ign',c:'black',g:()=>[Cy([1.66,0.7,-0.27],0.02,0.03,'z')],
+ what:'A microphone-like sensor that hears detonation so the PCM can pull spark timing before damage happens.',loc:'Side of the block.',fail:'A knock-sensor code; the PCM retards timing and power drops.',needs:['pcm','block']},
+{id:'ect',n:'Coolant temperature sensor',s:['ign','cool'],x:'ign',c:'black',g:()=>[Cy([1.98,1.06,0.06],0.012,0.04,'y')],
+ what:'Reports engine temperature to the PCM, which uses it for fuel mixture and fan/idle decisions, and to the temperature gauge.',loc:'Near the thermostat housing (approximate).',fail:'Wrong readings cause hard starts, rich running or a dead temperature gauge.',needs:['pcm']},
+{id:'tac',n:'Throttle actuator control (TAC) module',s:['ign'],x:'elec',c:'alum',g:()=>[B([1.38,1.12,-0.74],[0.1,0.08,0.03])],
+ what:'The 8.1L uses a drive-by-wire throttle. This module reads the accelerator pedal sensors and drives the throttle-body motor, cross-checking with the PCM.',loc:'Driver side, near the firewall (approximate).',fail:'Faults put the truck in reduced-power mode, usually with a throttle or pedal-sensor code.',needs:['pcm','app','throttle']},
+{id:'app',n:'Accelerator pedal sensor (APP)',s:['ign','int'],x:'int',c:'black',g:()=>[R([1.06,1.1,-0.18],[1.0,0.88,-0.17],0.012),B([1.0,0.87,-0.17],[0.03,0.1,0.07])],
+ what:'The gas pedal has no cable; redundant sensors on it tell the TAC module how far you are pressing.',loc:'Driver footwell.',fail:'Reduced power, poor throttle response, pedal-sensor codes.',needs:['tac']},
+
+/* FUEL */
+{id:'tank',n:'Fuel tank',s:['fuel'],x:'fuel',c:'dark',g:()=>[B([-1.1,0.58,-0.25],[1.3,0.32,0.34])],
+ what:'Holds the gasoline and houses the fuel pump module.',loc:'Midship, ahead of the rear axle (approximate).',fail:'Rusted straps or a punctured tank. Drop the tank to reach the fuel pump.',needs:['frame']},
+{id:'pump',n:'Fuel pump module',s:['fuel','elec'],x:'fuel',c:'alum',g:()=>[Cy([-1.1,0.77,-0.25],0.07,0.06,'y')],
+ what:'An electric in-tank pump plus the fuel-level sender. It supplies pressure to the fuel rails whenever the PCM runs the pump relay.',loc:'Top of the fuel tank.',fail:'Crank/no-start, stalling under load or when hot, or a wrong fuel gauge reading (sender).',
+ issue:'Fuel pump failures are one of the most commonly reported GMT800 problems.',needs:['tank','ufuse','pcm']},
+{id:'fuelfilter',n:'Fuel filter',s:['fuel'],x:'fuel',c:'alum',g:()=>[Cy([-0.3,0.6,-0.52],0.04,0.18,'x')],
+ what:'An inline filter that catches rust and debris before it reaches the injectors.',loc:'On the frame rail between the tank and engine (approximate).',fail:'A clogged filter starves the engine under load and works the pump harder.',needs:['pump']},
+{id:'fuellines',n:'Fuel lines',s:['fuel'],x:'fuel',c:'steel',g:()=>[Tb([[-1.1,0.8,-0.25],[-0.6,0.66,-0.5],[-0.3,0.6,-0.52],[0.5,0.58,-0.52],[1.3,0.72,-0.46],[1.45,1.1,-0.2],[1.44,1.16,-0.17]],0.01)],
+ what:'Steel and nylon lines carrying fuel from the tank to the engine\'s fuel rails.',loc:'Along the driver-side frame rail.',fail:'Rusted steel lines leak fuel, which is a fire risk.',needs:['fuelfilter']},
+{id:'fuelrails',n:'Fuel rails',s:['fuel'],x:'eng',c:'steel',ex:[0,0.3,0],g:()=>LR(s=>R([1.42,1.16,s*0.17],[2.02,1.16,s*0.17],0.014)),
+ what:'Distribute pressurized fuel to all eight injectors and carry the test port for checking pressure.',loc:'On the intake manifold.',fail:'Leaks at the injector O-rings; low pressure points back to the pump or filter.',needs:['fuellines']},
+{id:'injectors',n:'Fuel injectors (8)',s:['fuel','ign'],x:'eng',c:'black',ex:[0,0.2,0],g:()=>LR(s=>X4.map(x=>Cy([x,1.12,s*0.17],0.015,0.08,'y'))),
+ what:'Electrically opened nozzles, timed by the PCM, that spray fuel into each intake port.',loc:'Between the fuel rails and intake manifold.',fail:'A clogged or dead injector causes a misfire on that cylinder; a leaking one runs rich.',needs:['fuelrails','pcm']},
+{id:'evap',n:'EVAP canister & purge',s:['fuel'],x:'fuel',c:'black',g:()=>[B([-1.95,0.67,-0.3],[0.2,0.1,0.12])],
+ what:'A charcoal canister that traps fuel vapor from the tank; the PCM purges it into the engine to burn.',loc:'Near the tank (approximate).',fail:'EVAP leak codes, fuel smell, or trouble filling the tank.',needs:['tank','pcm']},
+{id:'filler',n:'Fuel filler neck',s:['fuel'],x:'fuel',c:'steel',g:()=>[Tb([[-1.72,0.62,-0.3],[-1.85,0.9,-0.75],[-1.9,1.15,-0.97]],0.025)],
+ what:'The pipe from the filler door to the tank.',loc:'Driver side, from the bedside to the tank.',fail:'Rust-through causes fuel smell or leaks when filling, and EVAP codes.',needs:['tank']},
+
+/* AIR INTAKE */
+{id:'airbox',n:'Air cleaner & filter',s:['air'],x:'air',c:'black',g:()=>[B([2.12,1.05,0.66],[0.36,0.22,0.26])],
+ what:'Housing with the engine air filter that cleans all air going into the engine.',loc:'Front corner of the engine bay (approximate).',fail:'A clogged filter costs power and fuel economy, especially when towing.',needs:[]},
+{id:'intakeduct',n:'Intake duct',s:['air'],x:'air',c:'black',g:()=>[Tb([[2.05,1.12,0.5],[2.2,1.16,0.32],[2.22,1.15,0.08],[2.13,1.14,0]],0.05)],
+ what:'Carries filtered air from the air cleaner through the MAF sensor to the throttle body.',loc:'Engine bay, front.',fail:'A cracked duct lets unmetered air in, causing lean codes and rough running.',needs:['airbox']},
+{id:'maf',n:'Mass airflow sensor (MAF)',s:['air','ign'],x:'air',c:'alum',g:()=>[Cy([2.1,1.14,0.45],0.055,0.08,'z')],
+ what:'Measures how much air the engine is drawing so the PCM can match the fuel.',loc:'In the intake duct.',fail:'Dirt causes hesitation, poor mileage and lean or rich codes. Clean it with MAF cleaner before replacing.',needs:['intakeduct','pcm']},
+{id:'throttle',n:'Throttle body (electronic)',s:['air','ign'],x:'air',c:'alum',g:()=>[Cy([2.08,1.14,0],0.055,0.07,'x')],
+ what:'A motor-driven throttle plate that meters air into the intake. It is commanded electronically by the TAC module rather than a cable.',loc:'Front of the intake manifold.',fail:'Carbon buildup or motor/sensor faults cause rough idle, stalling or reduced-power mode.',needs:['intakeduct','tac']},
+
+/* EXHAUST */
+{id:'exhman',n:'Exhaust manifolds',s:['exh'],x:'exh',c:'rust',ex:[0,0.9,0],g:()=>LR(s=>B([1.73,0.86,s*0.42],[0.62,0.08,0.07])),
+ what:'Cast-iron manifolds collecting exhaust from each bank of four cylinders.',loc:'Outer sides of the engine.',fail:'Broken bolts or studs cause an exhaust tick, loudest cold.',issue:'Broken exhaust manifold bolts are a commonly reported problem on GM V8 trucks of this era, including the 8.1.',needs:['heads']},
+{id:'ypipe',n:'Down pipes & Y-pipe',s:['exh'],x:'exh',c:'steel',g:()=>LR(s=>Tb([[1.45,0.82,s*0.44],[1.25,0.55,s*0.41],[0.9,0.42,s*(s>0?0.2:0.15)],[0.55,0.42,0.13]],0.035)),
+ what:'Pipes that bring both manifolds together under the transmission into a single pipe.',loc:'Under the engine and transmission.',fail:'Leaking flanges and gaskets cause exhaust noise and fumes.',needs:['exhman']},
+{id:'cat',n:'Catalytic converter',s:['exh'],x:'exh',c:'steel',g:()=>[Cy([0.3,0.42,0.18],0.09,0.38,'x')],
+ what:'Converts carbon monoxide, unburned fuel and NOx into less harmful gases.',loc:'Under the cab, after the Y-pipe (approximate).',fail:'Clogging (from misfires or oil burning) chokes the engine; efficiency codes.',needs:['ypipe']},
+{id:'muffler',n:'Muffler',s:['exh'],x:'exh',c:'steel',g:()=>[Tb([[0.1,0.42,0.18],[-0.15,0.45,0.5],[-0.25,0.45,0.62]],0.035),Cy([-0.6,0.45,0.62],0.13,0.7,'x')],
+ what:'Quiets the exhaust.',loc:'Passenger side, under the cab.',fail:'Rusted-out shells or baffles cause noise and rattles.',needs:['cat']},
+{id:'tailpipe',n:'Tailpipe',s:['exh'],x:'exh',c:'steel',g:()=>[Tb([[-0.95,0.45,0.62],[-1.6,0.47,0.62],[RA,0.63,0.6],[-2.75,0.48,0.62],[-3.2,0.43,0.7]],0.035)],
+ what:'Routes exhaust from the muffler over the rear axle to exit at the side or rear.',loc:'Passenger side, rear.',fail:'Broken hangers let it rattle or hit the axle.',needs:['muffler']},
+{id:'o2',n:'Oxygen sensors',s:['exh','ign'],x:'exh',c:'chrome',g:()=>[...LR(s=>Cy([1.2,0.53,s*0.41],0.015,0.06,'y')),Cy([0.05,0.47,0.2],0.015,0.06,'y')],
+ what:'Measure oxygen in the exhaust so the PCM can fine-tune the fuel mixture. The sensor after the converter checks that the converter is working.',loc:'In the exhaust before and after the converter.',fail:'Slow or dead sensors cause poor mileage and O2 heater or response codes.',needs:['ypipe','pcm']},
+
+/* COOLING */
+{id:'radiator',n:'Radiator',s:['cool'],x:'cool',c:'rad',g:()=>[B([2.37,0.88,0],[0.06,0.5,0.8])],
+ what:'Sheds engine heat to the air. Its tanks also carry the transmission fluid cooler and, on HD trucks, engine oil cooler connections.',loc:'Front of the engine bay.',fail:'Leaks or clogged cores cause overheating, especially when towing.',spec:'Factory coolant: DEX-COOL (orange).',needs:['waterpump','fan']},
+{id:'fan',n:'Cooling fan & fan clutch',s:['cool'],x:'cool',c:'plastic',g:fan,
+ what:'An engine-driven fan with a thermostatic viscous clutch that locks up when hot to pull air through the radiator.',loc:'Behind the radiator, on the water pump.',fail:'A worn clutch spins too slowly, causing overheating at idle or when towing. Too stiff means a roaring fan and lost power.',needs:['waterpump']},
+{id:'shroud',n:'Fan shroud',s:['cool'],x:'cool',c:'plastic',g:()=>[Cy([2.31,0.88,0],0.3,0.08,'x',{open:true})],
+ what:'Funnels air so the fan pulls through the whole radiator core.',loc:'Around the fan.',fail:'A cracked or missing shroud cuts cooling at low speed.',needs:['radiator']},
+{id:'waterpump',n:'Water pump',s:['cool'],x:'cool',c:'alum',g:()=>[Cy([2.17,0.88,0],0.08,0.07,'x'),B([2.12,0.86,0],[0.06,0.14,0.2])],
+ what:'Belt-driven pump that circulates coolant through the block, heads, radiator and heater core.',loc:'Front of the engine.',fail:'Weep-hole leaks, bearing noise, then overheating.',needs:['belt']},
+{id:'thermostat',n:'Thermostat & housing',s:['cool'],x:'cool',c:'alum',g:()=>[Cy([2.04,1.07,0],0.04,0.06,'x')],
+ what:'A valve that keeps coolant in the engine until it warms up, then opens to the radiator.',loc:'Front of the intake, where the upper hose connects.',fail:'Stuck open: slow warm-up, weak heat. Stuck closed: overheating.',needs:['waterpump']},
+{id:'hoses',n:'Radiator hoses',s:['cool'],x:'cool',c:'rubber',g:()=>[Tb([[2.06,1.07,0],[2.2,1.1,-0.18],[2.34,1.08,-0.34]],0.025),Tb([[2.17,0.8,0.08],[2.26,0.7,0.25],[2.34,0.68,0.36]],0.028)],
+ what:'The upper hose carries hot coolant to the radiator; the lower hose returns cooled coolant to the water pump.',loc:'Between the engine and radiator.',fail:'Swollen, soft or cracked hoses burst, and the engine overheats quickly.',needs:['radiator','thermostat']},
+{id:'reservoir',n:'Coolant reservoir',s:['cool'],x:'cool',c:'white',g:()=>[B([1.45,1.12,0.7],[0.16,0.14,0.12])],
+ what:'Holds expansion coolant and is where you check and top off the level.',loc:'Engine bay (approximate).',fail:'A cracked tank or bad cap causes coolant loss and overheating.',needs:['radiator']},
+{id:'transcooler',n:'Auxiliary transmission cooler',s:['cool','drv'],x:'cool',c:'black',g:()=>[B([2.47,0.72,0],[0.03,0.14,0.66])],
+ what:'Extra cooler for the Allison\'s fluid, used along with the cooler in the radiator tank. Fluid temperature is what kills transmissions when towing.',loc:'In front of the radiator.',fail:'Leaks or blocked fins cause high trans temperatures.',needs:['coolerlines']},
+{id:'oilcooler',n:'Engine oil cooler lines',s:['cool','eng'],x:'cool',c:'steel',g:()=>[Tb([[1.58,0.6,0.29],[2.0,0.56,0.4],[2.34,0.62,0.4]],0.01)],
+ what:'Lines that route engine oil to a cooler in the radiator to control oil temperature under heavy load. Common on HD trucks; verify on yours.',loc:'From the oil filter adapter to the radiator.',fail:'Leaking crimp fittings can drain the engine oil quickly.',needs:['oilfilter','radiator']},
+
+/* ELECTRICAL & CHARGING */
+{id:'battery',n:'Battery',s:['elec'],x:'elec',c:'black',g:()=>[B([2.15,1.0,-0.68],[0.26,0.2,0.18]),...[-0.62,-0.74].map(z=>Cy([2.15,1.11,z],0.015,0.03,'y',{c:'red'}))],
+ what:'12-volt battery that powers the starter and supplies the electrical system when the engine is off.',loc:'Front corner of the engine bay (approximate).',fail:'Slow crank, no-start, flickering electronics. Corroded terminals mimic a dead battery.',needs:['alternator']},
+{id:'alternator',n:'Alternator',s:['elec'],x:'elec',c:'alum',g:()=>[Cy([2.06,1.02,0.27],0.09,0.16,'x'),Cy([2.17,1.02,0.27],0.045,0.03,'x',{c:'steel'})],
+ what:'Belt-driven generator that recharges the battery and runs everything electrical while the engine runs. The PCM controls its output.',loc:'Front of the engine, upper (approximate).',fail:'Battery light, dim lights, the voltmeter dropping, then the truck dies.',needs:['belt','harness','pcm']},
+{id:'starter',n:'Starter motor',s:['elec'],x:'elec',c:'steel',g:()=>[Cy([1.42,0.6,0.27],0.065,0.2,'x')],
+ what:'High-torque motor that engages the flexplate ring gear and cranks the engine.',loc:'Lower side of the engine, at the bellhousing.',fail:'Click with no crank, grinding, or a starter that stays engaged.',needs:['battery','ignsw','flexplate']},
+{id:'ufuse',n:'Underhood fuse & relay center',s:['elec'],x:'elec',c:'black',g:()=>[B([1.95,1.08,-0.72],[0.2,0.08,0.16])],
+ what:'The main fuses and relays for the engine, fuel pump, lamps, horn and more, fed straight from the battery.',loc:'Driver side of the engine bay (approximate).',fail:'A failed relay or fuse disables its circuit (no fuel pump relay = no start).',needs:['battery']},
+{id:'harness',n:'Wiring harness',s:['elec'],x:'elec',c:'black',g:()=>[Tb([[2.15,1.12,-0.6],[1.95,1.13,-0.72],[1.72,1.15,-0.74],[1.4,1.18,-0.55],[1.6,1.22,0],[1.4,1.18,0.4],[1.3,1.12,0.6]],0.014),Tb([[1.3,1.0,-0.6],[1.0,0.65,-0.5],[-1.5,0.6,-0.45],[-3.3,1.1,-0.85]],0.01)],
+ what:'The nervous system of the truck, connecting the battery, modules, sensors, lamps and switches.',loc:'Engine bay, through the firewall, along the frame to the rear.',fail:'Chafed or corroded wires cause intermittent faults that are hard to track down.',needs:['battery']},
+{id:'grounds',n:'Ground straps',s:['elec'],x:'elec',c:'copper',g:()=>[R([1.8,0.7,0.3],[1.85,0.62,0.45],0.008),R([1.3,1.0,-0.5],[1.28,0.9,-0.6],0.008),R([2.15,0.92,-0.6],[2.1,0.72,-0.47],0.008)],
+ what:'Braided or cable grounds tying the engine, body and frame back to the battery negative.',loc:'Engine to frame, body to engine.',fail:'Bad grounds cause dim lights, slow cranking, odd gauge readings and module glitches.',needs:['battery']},
+
+/* DRIVETRAIN */
+{id:'converter',n:'Torque converter',s:['drv'],x:'drv',c:'steel',ex:[0.25,0,0],g:()=>[Cy([1.24,0.72,0],0.19,0.12,'x')],
+ what:'A fluid coupling between the engine and transmission that multiplies torque from a stop, with a lockup clutch for cruising.',loc:'Inside the transmission bellhousing.',fail:'Shudder at lockup, slipping, or overheated fluid.',needs:['flexplate']},
+{id:'trans',n:'Transmission — Allison 1000',s:['drv'],x:'drv',c:'alum',g:()=>[Cy([0.9,0.72,0],0.24,0.84,'x',{rb:0.13})],
+ what:'Heavy-duty 5-speed automatic with two overdrive gears, controlled by its own TCM. Known for strength behind the 8.1L and Duramax.',loc:'Behind the engine.',fail:'Harsh or delayed shifts, slipping, or "limp" mode stuck in one gear.',spec:'Ratios 3.10 / 1.81 / 1.41 / 1.00 / 0.71. RPO M74. Has a PTO opening.',needs:['converter','tcm','coolerlines']},
+{id:'transpan',n:'Transmission pan & filter',s:['drv'],x:'drv',c:'dark',g:()=>[B([0.75,0.55,0],[0.42,0.06,0.3])],
+ what:'Holds the fluid and the internal filter.',loc:'Bottom of the transmission.',fail:'Leaks at the pan; debris in the pan is a warning sign.',needs:['trans']},
+{id:'tcm',n:'Transmission control module (TCM)',s:['drv','elec'],x:'elec',c:'alum',g:()=>[B([1.52,1.07,-0.79],[0.14,0.12,0.04])],
+ what:'The Allison\'s dedicated computer. It controls the shift solenoids and line pressure and learns (adapts) shift quality over time.',loc:'Varies; confirm on your truck (shown approximate).',fail:'Erratic shifting, no-shift limp mode, or trans codes. It may need a relearn after repairs.',needs:['pcm','harness']},
+{id:'shifter',n:'Column shifter & cable',s:['drv','int'],x:'drv',c:'steel',g:()=>[Tb([[1.05,1.22,-0.32],[1.26,1.0,-0.38],[1.2,0.62,-0.25],[1.0,0.6,-0.2]],0.008)],
+ what:'The column-mounted shift lever and cable that select the gear range on the transmission.',loc:'Steering column to the left side of the transmission.',fail:'A stretched or broken cable means the indicated gear doesn\'t match, or the truck won\'t go into Park.',needs:['trans']},
+{id:'coolerlines',n:'Transmission cooler lines',s:['drv','cool'],x:'drv',c:'steel',g:()=>LR(s=>Tb([[0.9,0.6,s*0.18],[1.5,0.5,s*0.3],[2.2,0.58,s*0.36],[2.4,0.7,s*0.3]],0.009)),
+ what:'Steel lines carrying transmission fluid to the radiator cooler and auxiliary cooler and back.',loc:'From the transmission forward to the radiator.',fail:'Rusted lines or leaking fittings can empty the transmission fast.',needs:['trans']},
+{id:'dsfront',n:'Front driveshaft',s:['drv'],x:'drv',c:'steel',g:()=>[R([0.46,0.7,0],[-0.95,0.6,0],0.045),B([0.44,0.7,0],[0.04,0.07,0.07],{c:'dark'})],
+ what:'The front section of the two-piece driveshaft, from the transmission to the center carrier bearing.',loc:'Under the cab, centered.',fail:'A worn U-joint clunks when shifting into gear and vibrates at speed.',needs:['trans','carrier']},
+{id:'carrier',n:'Center carrier bearing',s:['drv'],x:'drv',c:'rubber',g:()=>[B([-0.97,0.6,0],[0.06,0.1,0.12])],
+ what:'A rubber-mounted bearing that supports the middle of the two-piece driveshaft.',loc:'Crossmember under the rear of the cab.',fail:'A torn rubber mount causes a clunk and vibration when accelerating from a stop.',needs:['frame']},
+{id:'dsrear',n:'Rear driveshaft',s:['drv'],x:'drv',c:'steel',g:()=>[R([-0.99,0.6,0],[-2.02,0.45,0],0.045),B([-2.02,0.44,0],[0.04,0.07,0.07],{c:'dark'})],
+ what:'The rear section of the driveshaft, from the carrier bearing to the differential pinion.',loc:'Under the bed, centered.',fail:'U-joint wear: clunks, squeaks and vibration.',needs:['dsfront']},
+{id:'diff',n:'Rear differential (AAM 11.5″)',s:['drv'],x:'drv',c:'dark',g:()=>[Sp([RA,0.39,0],0.17),Cy([-2.35,0.39,0],0.15,0.03,'x',{c:'steel'}),Cy([-2.04,0.42,0],0.06,0.12,'x')],
+ what:'The ring-and-pinion and carrier that turn driveshaft rotation 90° to the axle shafts and let the rear wheels turn at different speeds in a corner. The cover has 14 bolts.',loc:'Center of the rear axle.',fail:'A whine on accel or decel means gear or bearing wear; a clunk can mean worn spider gears.',spec:'Common ratios 3.73 (RPO GT4) or 4.10 (GT5). Check the glovebox label.',needs:['dsrear','axlehousing']},
+{id:'axlehousing',n:'Rear axle housing',s:['drv','sus'],x:'drv',c:'dark',g:()=>[Cy([RA,0.39,0],0.055,1.56,'z')],
+ what:'The full-floating axle tube that carries the truck\'s weight on the hub bearings, so the shafts only transmit torque.',loc:'Rear, between the wheels.',fail:'Bent tubes from overloading or impact cause uneven tire wear.',needs:['leafs']},
+{id:'axleshafts',n:'Rear axle shafts (full-floating)',s:['drv'],x:'drv',c:'steel',g:()=>LR(s=>[R([RA,0.39,s*0.05],[RA,0.39,s*0.86],0.03),Cy([RA,0.39,s*0.88],0.09,0.02,'z')]),
+ what:'Shafts from the differential to the wheel hubs. Being full-floating, they bolt to the hub flange and can come out without dropping the wheel.',loc:'Inside the axle housing.',fail:'A leaking shaft-flange gasket slings gear oil onto the wheel.',needs:['diff','rearhubs']},
+{id:'rearhubs',n:'Rear hubs & bearings',s:['drv','whl'],x:'drv',c:'steel',g:()=>LR(s=>Cy([RA,0.39,s*0.8],0.1,0.1,'z')),
+ what:'Full-floating hubs riding on tapered bearings on the axle tube ends. They carry the load and the wheels bolt to them.',loc:'Rear wheel centers.',fail:'Bearing noise or play; low gear oil damages them.',needs:['axlehousing']},
+
+/* SUSPENSION */
+{id:'lca',n:'Lower control arms',s:['sus'],x:'sus',c:'dark',g:()=>LR(s=>[R([1.92,0.36,s*0.36],[FA,0.27,s*0.72],0.03),R([1.5,0.36,s*0.36],[FA,0.27,s*0.72],0.03)]),
+ what:'Main load-carrying arms of the independent front suspension. The torsion bars twist through them to hold the truck up.',loc:'Front, lower.',fail:'Worn bushings cause clunks and wander.',needs:['frame']},
+{id:'uca',n:'Upper control arms',s:['sus'],x:'sus',c:'dark',g:()=>LR(s=>[R([1.86,0.74,s*0.45],[FA,0.6,s*0.7],0.022),R([1.6,0.74,s*0.45],[FA,0.6,s*0.7],0.022)]),
+ what:'Upper locating arms that control camber as the suspension moves.',loc:'Front, upper.',fail:'Worn bushings or ball joints cause clunks and alignment drift.',needs:['frame']},
+{id:'balljoints',n:'Ball joints',s:['sus','str'],x:'sus',c:'steel',g:()=>LR(s=>[Sp([FA,0.27,s*0.72],0.032),Sp([FA,0.6,s*0.7],0.028)]),
+ what:'Pivot joints connecting the control arms to the steering knuckles, allowing steering and suspension travel.',loc:'Outer ends of the control arms.',fail:'Worn joints clunk, wear tires and, if they separate, the wheel can collapse. Inspect them.',needs:['lca','uca']},
+{id:'knuckles',n:'Steering knuckles & spindles',s:['sus','str'],x:'sus',c:'steel',g:()=>LR(s=>[B([FA,0.43,s*0.74],[0.1,0.34,0.06]),R([FA,0.4,s*0.74],[1.86,0.4,s*0.72],0.018)]),
+ what:'The uprights the front wheels mount on. They pivot on the ball joints for steering and hold the hub and brake caliper.',loc:'Behind each front wheel.',fail:'Rarely fail; a bent knuckle after an impact causes alignment that won\'t correct.',needs:['balljoints']},
+{id:'torsion',n:'Torsion bars',s:['sus'],x:'sus',c:'steel',g:()=>LR(s=>R([1.5,0.36,s*0.37],[0.55,0.4,s*0.38],0.02)),
+ what:'Spring-steel bars that twist to act as the front springs. Ride height is set by the adjuster bolts at the crossmember.',loc:'Running back from the lower control arms.',fail:'Sagging front end. Cranking the adjusters for height changes the alignment and ride.',needs:['lca','torsionx']},
+{id:'torsionx',n:'Torsion bar crossmember & keys',s:['sus'],x:'sus',c:'dark',g:()=>[B([0.55,0.4,0],[0.1,0.08,0.88]),...LR(s=>B([0.55,0.35,s*0.38],[0.06,0.04,0.06],{c:'steel'}))],
+ what:'Anchors the back of the torsion bars. The keys and adjuster bolts preload the bars.',loc:'Under the cab, ahead of the transmission crossmember (approximate).',fail:'Seized adjuster bolts; worn key seats.',needs:['frame']},
+{id:'shocksF',n:'Front shocks',s:['sus'],x:'sus',c:'yellow',g:()=>LR(s=>R([1.66,0.29,s*0.62],[1.64,0.78,s*0.55],0.024)),
+ what:'Dampers that control bounce and body motion over bumps.',loc:'Front, between the lower arm and frame.',fail:'Worn shocks cause floating, nose-dive under braking, and cupped tires.',needs:['lca','frame']},
+{id:'swayF',n:'Front stabilizer bar',s:['sus'],x:'sus',c:'dark',g:()=>[Tb([[1.72,0.33,-0.62],[2.02,0.44,-0.5],[2.1,0.46,-0.3],[2.1,0.46,0.3],[2.02,0.44,0.5],[1.72,0.33,0.62]],0.016)],
+ what:'A torsion bar linking both sides to reduce body roll in corners, with bushings and end links.',loc:'Front, below the bumper area.',fail:'Worn end links or bushings cause clunks over bumps.',needs:['lca','frame']},
+{id:'leafs',n:'Rear leaf springs',s:['sus'],x:'sus',c:'dark',g:()=>LR(s=>[Tb([[-1.5,0.58,s*0.47],[RA,0.52,s*0.47],[-2.9,0.58,s*0.47]],0.022),Tb([[-1.75,0.535,s*0.47],[RA,0.495,s*0.47],[-2.65,0.535,s*0.47]],0.02),Tb([[-1.95,0.5,s*0.47],[RA,0.47,s*0.47],[-2.45,0.5,s*0.47]],0.02)]),
+ what:'Multi-leaf steel springs that carry the rear axle and payload, clamped to the axle with U-bolts.',loc:'Rear, under the frame rails.',fail:'Sagging or broken leaves, and the truck leans or bottoms out.',needs:['frame','shackles']},
+{id:'shackles',n:'Spring hangers & shackles',s:['sus'],x:'sus',c:'steel',g:()=>LR(s=>[B([-1.5,0.62,s*0.47],[0.06,0.06,0.06]),R([-2.9,0.58,s*0.47],[-2.95,0.66,s*0.47],0.012)]),
+ what:'Front hangers fix the springs to the frame; rear shackles swing to let the spring lengthen as it flexes.',loc:'Each end of the rear springs.',fail:'Worn bushings squeak and clunk; rusted hangers are a safety issue.',needs:['frame']},
+{id:'shocksR',n:'Rear shocks',s:['sus'],x:'sus',c:'yellow',g:()=>LR(s=>R([-2.05,0.36,s*0.56],[-1.75,0.66,s*0.43],0.024)),
+ what:'Dampers that control axle hop and rear bounce.',loc:'Rear, between the axle and frame.',fail:'Bouncy rear, axle hop on rough roads.',needs:['axlehousing','frame']},
+{id:'fronthubs',n:'Front hubs & wheel bearings',s:['sus','whl'],x:'sus',c:'steel',g:()=>LR(s=>Cy([FA,WR,s*0.8],0.08,0.08,'z')),
+ what:'The bearings the front wheels spin on, carried on the spindles.',loc:'Front wheel centers.',fail:'Growl that changes with speed or turning, wheel play, and on ABS trucks, wheel-speed faults.',needs:['knuckles']},
+
+/* STEERING */
+{id:'gearbox',n:'Steering gearbox',s:['str'],x:'str',c:'dark',g:()=>[B([2.2,0.6,-0.38],[0.14,0.14,0.12])],
+ what:'A power-assisted recirculating-ball gearbox that converts steering-wheel rotation into the pitman arm\'s swing.',loc:'Front of the driver-side frame rail.',fail:'Play in the wheel, wander, or fluid leaks.',needs:['ishaft','pspump','pshoses']},
+{id:'pitman',n:'Pitman arm',s:['str'],x:'str',c:'steel',g:()=>[R([2.2,0.53,-0.38],[1.98,0.38,-0.38],0.02)],
+ what:'Connects the gearbox output to the center link.',loc:'Below the steering gearbox.',fail:'A worn ball stud causes loose, wandering steering.',issue:'Pitman and idler arm wear is a commonly reported issue on heavy GMT800 HD trucks.',needs:['gearbox']},
+{id:'centerlink',n:'Center link (relay rod)',s:['str'],x:'str',c:'steel',g:()=>[R([1.98,0.38,-0.4],[1.98,0.38,0.4],0.02)],
+ what:'The cross rod that moves the tie rods left and right; carried by the pitman arm on one end and the idler arm on the other.',loc:'Across the front, behind the stabilizer bar.',fail:'Worn sockets cause play and toe wear.',needs:['pitman','idler']},
+{id:'idler',n:'Idler arm',s:['str'],x:'str',c:'steel',g:()=>[R([1.98,0.38,0.4],[2.2,0.5,0.4],0.02),B([2.2,0.53,0.42],[0.06,0.06,0.06],{c:'dark'})],
+ what:'Supports the passenger end of the center link so it moves parallel to the pitman arm.',loc:'Passenger-side frame rail, front.',fail:'A sloppy idler arm is a leading cause of wandering on these trucks.',needs:['frame']},
+{id:'tierods',n:'Tie rods (inner & outer)',s:['str'],x:'str',c:'steel',g:()=>LR(s=>[R([1.98,0.38,s*0.3],[1.86,0.4,s*0.72],0.016),Cy([1.92,0.39,s*0.5],0.022,0.08,'z',{c:'dark'})]),
+ what:'Adjustable rods from the center link to each knuckle\'s steering arm. The adjuster sleeves set the toe alignment.',loc:'Front, between the center link and the wheels.',fail:'Worn ends cause play and rapid tire wear.',needs:['centerlink','knuckles']},
+{id:'ishaft',n:'Steering intermediate shaft',s:['str'],x:'str',c:'steel',g:()=>[R([1.3,1.04,-0.42],[2.19,0.66,-0.38],0.018)],
+ what:'The jointed shaft that links the steering column to the gearbox.',loc:'From the firewall down to the gearbox.',fail:'Notchy or clunking steering when turning at low speed.',needs:['column']},
+{id:'column',n:'Steering column',s:['str','int'],x:'int',c:'dark',g:()=>[R([1.26,1.06,-0.42],[0.9,1.28,-0.42],0.04)],
+ what:'Holds the steering shaft, ignition lock, turn-signal/multifunction switch and column shifter.',loc:'Driver side, under the dash.',fail:'Worn tilt mechanisms wobble; switch failures kill turn signals or wipers.',needs:['cab']},
+{id:'wheelSt',n:'Steering wheel & airbag',s:['str','int'],x:'int',c:'black',g:()=>[To([0.86,1.31,-0.42],0.19,0.018,'z',{dir:[-0.86,0.5,0]}),Cy([0.88,1.3,-0.42],0.06,0.04,'y',{dir:[-0.86,0.5,0]})],
+ what:'The wheel and driver airbag module.',loc:'Driver seat.',fail:'An airbag light points to the clockspring or module.',needs:['column']},
+{id:'pspump',n:'Power steering pump',s:['str','brk'],x:'str',c:'steel',g:()=>[Cy([2.07,0.98,-0.27],0.07,0.12,'x'),Cy([2.17,0.98,-0.27],0.06,0.02,'x'),Cy([2.03,1.08,-0.27],0.05,0.08,'y',{c:'white'})],
+ what:'Belt-driven hydraulic pump. It powers the steering gearbox and the Hydro-boost brake booster.',loc:'Front of the engine (approximate).',fail:'Whine, foamy fluid, heavy steering, and a hard brake pedal at the same time (the booster loses assist too).',needs:['belt']},
+{id:'pshoses',n:'Power steering hoses',s:['str','brk'],x:'str',c:'rubber',g:()=>[Tb([[2.07,0.92,-0.27],[2.2,0.75,-0.35],[2.2,0.65,-0.38]],0.012),Tb([[2.0,0.98,-0.32],[1.7,1.0,-0.5],[1.42,1.04,-0.52]],0.012)],
+ what:'Pressure and return hoses linking the pump, the gearbox and the Hydro-boost.',loc:'Engine bay, driver side.',fail:'Leaks lose fluid, which takes out steering assist and brake assist.',needs:['pspump']},
+
+/* BRAKES */
+{id:'master',n:'Brake master cylinder',s:['brk'],x:'brk',c:'alum',g:()=>[B([1.5,1.06,-0.52],[0.16,0.08,0.1]),B([1.5,1.12,-0.52],[0.12,0.05,0.08],{c:'white'})],
+ what:'Converts pedal force into hydraulic pressure for the brake circuits.',loc:'Driver side of the firewall, on the booster.',fail:'A pedal that sinks slowly to the floor means internal leakage.',needs:['hydroboost']},
+{id:'hydroboost',n:'Hydro-boost brake booster',s:['brk'],x:'brk',c:'steel',g:()=>[Cy([1.36,1.04,-0.52],0.08,0.12,'x')],
+ what:'A hydraulic brake booster powered by the power steering pump instead of engine vacuum, used on HD trucks for strong braking. An accumulator gives a few assisted stops if the pump stops.',loc:'Firewall, driver side.',fail:'A hard pedal, or a hiss or chatter when braking. Check the steering pump and belt first.',needs:['pspump','pshoses','brakepedal']},
+{id:'abs',n:'ABS control module (EBCM)',s:['brk','elec'],x:'brk',c:'alum',g:()=>[B([1.0,0.66,-0.55],[0.12,0.08,0.1])],
+ what:'The anti-lock brake controller and valve unit. It reads the wheel-speed sensors and pulses brake pressure to stop wheels from locking.',loc:'Driver-side frame rail (approximate).',fail:'ABS light; ABS activating at low speed is often a wheel-speed sensor or tone ring problem.',needs:['master','harness']},
+{id:'lines',n:'Brake lines',s:['brk'],x:'brk',c:'copper',g:()=>[Tb([[1.5,1.02,-0.52],[1.2,0.8,-0.56],[1.0,0.66,-0.55]],0.006),Tb([[1.0,0.66,-0.55],[1.5,0.45,-0.6],[FA,0.5,-0.72]],0.006),Tb([[1.0,0.66,-0.55],[1.6,0.45,0],[FA,0.5,0.72]],0.006),Tb([[1.0,0.66,-0.55],[-1.0,0.62,-0.52],[-2.1,0.5,-0.1],[RA,0.45,0]],0.006),Tb([[RA,0.45,-0.75],[RA,0.45,0.75]],0.006)],
+ what:'Steel lines and rubber hoses carrying brake fluid from the master cylinder through the ABS module to each caliper.',loc:'Along the frame to all four wheels.',fail:'A rusted line can burst under hard braking, and the pedal goes to the floor.',issue:'Brake line corrosion on 1999–2003 GM full-size trucks was the subject of a NHTSA investigation. Inspect the lines along the frame.',needs:['abs']},
+{id:'rotorsF',n:'Front brake rotors',s:['brk'],x:'brk',c:'steel',g:()=>LR(s=>Cy([FA,WR,s*0.76],0.165,0.03,'z')),
+ what:'Vented iron discs the front pads clamp. The front brakes do most of the stopping.',loc:'Inside the front wheels.',fail:'Warped rotors cause pedal pulsation, especially after towing downhill.',needs:['fronthubs']},
+{id:'calipersF',n:'Front calipers & pads',s:['brk'],x:'brk',c:'red',g:()=>LR(s=>B([FA-0.12,0.5,s*0.76],[0.1,0.12,0.08])),
+ what:'Hydraulic clamps that squeeze the pads against the rotors.',loc:'On the knuckles, at each front rotor.',fail:'Sticking slide pins cause pulling, heat and uneven pad wear.',needs:['lines','rotorsF','knuckles']},
+{id:'rotorsR',n:'Rear brake rotors',s:['brk'],x:'brk',c:'steel',g:()=>LR(s=>Cy([RA,WR,s*0.74],0.165,0.03,'z')),
+ what:'Rear discs. The center "hat" doubles as the drum for the parking brake shoes (drum-in-hat).',loc:'Inside the rear wheels.',fail:'Rusted or worn rotors cause noise and pulsation.',needs:['rearhubs']},
+{id:'calipersR',n:'Rear calipers & pads',s:['brk'],x:'brk',c:'red',g:()=>LR(s=>B([RA+0.12,0.5,s*0.74],[0.1,0.12,0.08])),
+ what:'Calipers that clamp the rear rotors.',loc:'Rear axle, at each rotor.',fail:'Seized calipers drag and overheat one wheel.',needs:['lines','rotorsR']},
+{id:'pbrake',n:'Parking brake',s:['brk'],x:'brk',c:'steel',g:()=>[B([1.0,0.95,-0.8],[0.08,0.06,0.06],{c:'black'}),Tb([[1.0,0.92,-0.8],[0.9,0.6,-0.6],[-1.0,0.55,-0.45],[-2.0,0.45,-0.6],[RA,0.42,-0.7]],0.005),Tb([[-1.0,0.55,-0.45],[-2.0,0.45,0.4],[RA,0.42,0.7]],0.005)],
+ what:'A foot pedal and cables that set small drum shoes inside the rear rotor hats.',loc:'Pedal at the driver\'s left foot; cables run to the rear wheels.',fail:'Seized cables or shoes leave it dragging or not holding on a hill.',needs:['rotorsR']},
+{id:'brakepedal',n:'Brake pedal & switch',s:['brk','int'],x:'int',c:'steel',g:()=>[R([1.08,1.15,-0.32],[0.98,0.9,-0.3],0.012),B([0.98,0.9,-0.3],[0.03,0.08,0.1],{c:'black'})],
+ what:'The pedal pushes the booster pushrod; the switch turns on the brake lights and tells the PCM and TCM (cruise cancel, converter lockup).',loc:'Driver footwell.',fail:'A bad switch: no brake lights, cruise won\'t set, or it can\'t shift out of Park.',needs:['cab']},
+
+/* WHEELS */
+{id:'wheelFL',n:'Wheel & tire — front left',s:['whl'],x:'whl',c:'rubber',g:()=>wheel(FA,-1),
+ what:'16-inch 8-lug wheel with a load-range-E light-truck tire.',loc:'Driver front.',fail:'Uneven wear points to alignment, worn steering parts or shocks.',spec:'Bolt pattern 8×6.5″. Lug nut torque 140 lb-ft. Stock size LT245/75R16.',needs:['fronthubs']},
+{id:'wheelFR',n:'Wheel & tire — front right',s:['whl'],x:'whl',c:'rubber',g:()=>wheel(FA,1),
+ what:'16-inch 8-lug wheel with a load-range-E light-truck tire.',loc:'Passenger front.',fail:'Uneven wear points to alignment, worn steering parts or shocks.',spec:'Bolt pattern 8×6.5″. Lug nut torque 140 lb-ft. Stock size LT245/75R16.',needs:['fronthubs']},
+{id:'wheelRL',n:'Wheel & tire — rear left',s:['whl'],x:'whl',c:'rubber',g:()=>wheel(RA,-1),
+ what:'16-inch 8-lug wheel on the full-floating rear hub.',loc:'Driver rear.',fail:'Rotate regularly; underinflation under load overheats light-truck tires.',spec:'Bolt pattern 8×6.5″. Lug nut torque 140 lb-ft.',needs:['rearhubs']},
+{id:'wheelRR',n:'Wheel & tire — rear right',s:['whl'],x:'whl',c:'rubber',g:()=>wheel(RA,1),
+ what:'16-inch 8-lug wheel on the full-floating rear hub.',loc:'Passenger rear.',fail:'Rotate regularly; underinflation under load overheats light-truck tires.',spec:'Bolt pattern 8×6.5″. Lug nut torque 140 lb-ft.',needs:['rearhubs']},
+{id:'spare',n:'Spare tire & hoist',s:['whl'],x:'whl',c:'rubber',g:()=>[To([-2.95,0.43,0],0.29,0.1,'y',{sc:[1,1,1.25]}),Cy([-2.95,0.43,0],0.2,0.2,'y',{c:'steel'}),R([-2.95,0.56,0],[-2.95,0.72,0],0.012,{c:'steel'})],
+ what:'Full-size spare held under the bed by a cable winch, lowered with the jack handle through the rear bumper.',loc:'Under the rear of the bed.',fail:'Seized hoist mechanisms are common; exercise it once a year.',needs:['frame']},
+
+/* HVAC */
+{id:'compressor',n:'A/C compressor',s:['hvac','eng'],x:'hvac',c:'alum',g:()=>[Cy([2.05,0.66,0.28],0.07,0.16,'x'),Cy([2.17,0.66,0.28],0.055,0.03,'x',{c:'steel'})],
+ what:'Belt-driven pump with an electromagnetic clutch that compresses refrigerant to drive the A/C cycle.',loc:'Front of the engine, low (approximate).',fail:'No cold air, a clutch that won\'t engage, or noise. A seized compressor can shred the belt.',needs:['belt','pcm']},
+{id:'condenser',n:'A/C condenser',s:['hvac'],x:'hvac',c:'rad',g:()=>[B([2.42,0.88,0],[0.025,0.46,0.78])],
+ what:'A radiator for refrigerant. It sheds heat and turns the hot gas into liquid.',loc:'In front of the radiator.',fail:'Rock damage causes leaks; bent fins cut A/C performance.',needs:['compressor']},
+{id:'accumulator',n:'Accumulator & orifice tube',s:['hvac'],x:'hvac',c:'alum',g:()=>[Cy([1.4,1.02,0.58],0.045,0.2,'y')],
+ what:'The accumulator holds refrigerant and desiccant and protects the compressor from liquid; the orifice tube in the line meters refrigerant into the evaporator.',loc:'Passenger side, near the firewall.',fail:'Replace it any time the system is opened or the compressor fails.',needs:['evaporator']},
+{id:'aclines',n:'A/C lines',s:['hvac'],x:'hvac',c:'alum',g:()=>[Tb([[2.05,0.7,0.36],[2.3,0.85,0.4],[2.43,0.95,0.35]],0.01),Tb([[2.43,0.75,0.38],[1.8,0.85,0.55],[1.3,1.0,0.5]],0.008),Tb([[1.4,0.92,0.58],[1.8,0.8,0.45],[2.0,0.7,0.36]],0.012)],
+ what:'High- and low-pressure refrigerant lines connecting the A/C components.',loc:'Engine bay, passenger side.',fail:'Leaking O-rings and crimp fittings slowly lose refrigerant.',needs:['compressor']},
+{id:'hvaccase',n:'HVAC case & blend doors',s:['hvac','int'],x:'hvac',c:'plastic',g:()=>[B([1.05,1.0,0.42],[0.26,0.26,0.5])],
+ what:'The box behind the dash that holds the evaporator and heater core and uses door actuators to blend and direct air.',loc:'Behind the passenger side of the dash.',fail:'A failed blend-door actuator clicks behind the dash or sticks on hot or cold.',needs:['dash']},
+{id:'evaporator',n:'Evaporator core',s:['hvac'],x:'hvac',c:'alum',g:()=>[B([1.07,1.0,0.58],[0.03,0.18,0.18])],
+ what:'Where refrigerant evaporates and absorbs heat, chilling and drying the cabin air.',loc:'Inside the HVAC case.',fail:'Leaks are expensive (dash removal); musty smells come from debris and mold here.',needs:['aclines','hvaccase']},
+{id:'heatercore',n:'Heater core',s:['hvac','cool'],x:'hvac',c:'copper',g:()=>[B([1.07,1.0,0.3],[0.03,0.14,0.16])],
+ what:'A small radiator fed by hot engine coolant to heat the cabin.',loc:'Inside the HVAC case.',fail:'A sweet smell, fogged windows or a wet passenger floor mean a leak; a clog gives weak heat.',needs:['heaterhoses','hvaccase']},
+{id:'heaterhoses',n:'Heater hoses',s:['cool','hvac'],x:'cool',c:'rubber',g:()=>[Tb([[1.5,1.05,0.12],[1.4,1.1,0.4],[1.29,1.08,0.45]],0.014),Tb([[1.52,0.98,0.14],[1.42,1.02,0.38],[1.29,1.0,0.4]],0.014)],
+ what:'Hoses carrying coolant from the engine to the heater core and back.',loc:'Engine to the firewall, passenger side.',fail:'Leaks lose coolant and can cause overheating.',needs:['waterpump']},
+{id:'blower',n:'Blower motor & resistor',s:['hvac','elec'],x:'hvac',c:'black',g:()=>[Cy([1.0,0.98,0.75],0.06,0.1,'z')],
+ what:'The fan that pushes air through the HVAC case; the resistor sets its speeds.',loc:'Passenger footwell, under the dash.',fail:'Only some speeds working usually means a failed resistor; no fan at all, the motor or a fuse.',needs:['ipfuse','hvaccase']},
+];
+
+/* ---------- explode groups: offset, anchor, per-axis spread ---------- */
+const EG = {
+  frame:{o:[0,0,0],a:[0,0.6,0],k:[0,0,0]},
+  body:{o:[0,2.3,0],a:[-0.6,1.2,0],k:[0.45,0.4,0.62]},
+  lit:{o:[0,2.3,0],a:[-0.6,1.2,0],k:[0.5,0.4,0.75]},
+  int:{o:[-0.1,1.35,0],a:[0.3,1.1,0],k:[0.4,0.3,0.5]},
+  eng:{o:[0.1,1.0,0],a:[1.73,0.85,0],k:[1.0,1.0,1.1]},
+  ign:{o:[0.1,1.0,0],a:[1.73,0.85,0],k:[1.2,1.3,1.9]},
+  air:{o:[0.4,1.45,0.35],a:[1.73,0.9,0],k:[0.8,0.6,0.8]},
+  cool:{o:[1.0,0.85,0],a:[1.73,0.85,0],k:[0.9,0.6,0.9]},
+  hvac:{o:[0.3,1.25,0.75],a:[1.6,0.95,0.3],k:[0.7,0.5,0.9]},
+  elec:{o:[0.2,1.3,-0.65],a:[1.4,0.95,0],k:[0.5,0.5,0.7]},
+  exh:{o:[0,-0.85,0.45],a:[0,0.5,0],k:[0.25,0.3,0.4]},
+  fuel:{o:[0,-0.55,-0.85],a:[0,0.6,0],k:[0.25,0.3,0.4]},
+  drv:{o:[0,-0.38,0],a:[-0.5,0.55,0],k:[0.3,0,1.1]},
+  sus:{o:[0,-0.3,0],a:[-0.25,0.45,0],k:[0.12,0.2,0.4]},
+  str:{o:[0.45,-0.25,0],a:[1.9,0.5,0],k:[0.6,0.3,0.6]},
+  brk:{o:[0,0,0],a:[-0.25,0.45,0],k:[0.15,0.15,0.5]},
+  whl:{o:[0,0,0],a:[-0.25,0.39,0],k:[0.25,0,0.95]},
+};
+
+/* ---------- three.js setup ---------- */
+const canvas = document.getElementById('c'), stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38,1,0.05,100);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),0.04).texture;
+scene.environmentIntensity = 0.55;
+const VIEWDIR = new THREE.Vector3(0.6,0.34,0.72).normalize();
+function homeView(exploded){ const d = (exploded?11.5:8.6)*Math.max(1,1.35/camera.aspect); const tgt = new THREE.Vector3(-0.35,exploded?1.45:0.85,0); return {tgt, pos:tgt.clone().addScaledVector(VIEWDIR,d)}; }
+const controls = new OrbitControls(camera,canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 1; controls.maxDistance = 18; controls.maxPolarAngle = Math.PI*0.53;
+
+scene.add(new THREE.HemisphereLight(0xf4f1ea,0x6a655f,1.1));
+const sun = new THREE.DirectionalLight(0xffffff,1.9); sun.position.set(5,8,4); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xdfe8ff,0.7); fill.position.set(-6,3,-5); scene.add(fill);
+
+{ // soft contact shadow
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(128,128,10,128,128,128);
+  gr.addColorStop(0,'rgba(0,0,0,0.45)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0,0,256,256);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(8.6,3.6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));
+  sh.rotation.x = -Math.PI/2; sh.position.set(-0.4,0.002,0); scene.add(sh);
+}
+
+const MATS = {
+  paint:{c:'#9e1b20',m:0.35,r:0.35}, chrome:{c:'#d9dee3',m:1,r:0.18}, steel:{c:'#8d939a',m:0.75,r:0.45}, dark:{c:'#454a50',m:0.5,r:0.55},
+  black:{c:'#26292d',m:0.1,r:0.6}, plastic:{c:'#303337',m:0,r:0.7}, rubber:{c:'#18191b',m:0,r:0.92}, alum:{c:'#b9bfc5',m:0.8,r:0.35},
+  glass:{c:'#2b3a44',m:0.2,r:0.05,o:0.5}, rust:{c:'#6b4a3a',m:0.4,r:0.85}, red:{c:'#b3201c',m:0.1,r:0.5}, amber:{c:'#e8a23a',m:0,r:0.3},
+  lens:{c:'#e9eef2',m:0.2,r:0.1}, copper:{c:'#b06d3b',m:0.8,r:0.4}, rad:{c:'#5c6268',m:0.6,r:0.6}, eng:{c:'#4a5056',m:0.55,r:0.55},
+  white:{c:'#e7e5df',m:0,r:0.6}, yellow:{c:'#d9b51f',m:0.2,r:0.5}, oilf:{c:'#2d5aa8',m:0.3,r:0.5},
+};
+const PAINTS = [['Victory Red','#9e1b20'],['Summit White','#e8e9eb'],['Onyx Black','#1b1c1f'],['Light Pewter','#9fa29f']];
+
+const UP = new THREE.Vector3(0,1,0);
+function makeGeo(sp){
+  let g, mesh;
+  switch(sp.t){
+    case 'box': g = new THREE.BoxGeometry(...sp.s); break;
+    case 'cyl': g = new THREE.CylinderGeometry(sp.r, sp.rb ?? sp.r, sp.len, 28, 1, !!sp.open); break;
+    case 'rod': { const a = new THREE.Vector3(...sp.a), b = new THREE.Vector3(...sp.b); g = new THREE.CylinderGeometry(sp.r,sp.r,a.distanceTo(b),14);
+      return {g, pos:a.clone().add(b).multiplyScalar(0.5), quat:new THREE.Quaternion().setFromUnitVectors(UP,b.clone().sub(a).normalize())}; }
+    case 'tube': g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sp.pts.map(p=>new THREE.Vector3(...p)),!!sp.closed),sp.closed?90:40,sp.r,10,!!sp.closed); return {g,pos:new THREE.Vector3()};
+    case 'sph': g = new THREE.SphereGeometry(sp.r,28,18); break;
+    case 'tor': g = new THREE.TorusGeometry(sp.R,sp.r,18,48); break;
+    case 'ext': g = new THREE.ExtrudeGeometry(sp.shape,{depth:sp.depth,bevelEnabled:false}); return {g,pos:new THREE.Vector3(0,0,sp.z)};
+  }
+  const pos = new THREE.Vector3(...sp.p), quat = new THREE.Quaternion();
+  if (sp.dir) { const from = sp.t==='tor' ? new THREE.Vector3(0,0,1) : UP.clone(); quat.setFromUnitVectors(from,new THREE.Vector3(...sp.dir).normalize()); }
+  else if (sp.t==='cyl') { if (sp.axis==='x') quat.setFromEuler(new THREE.Euler(0,0,-Math.PI/2)); if (sp.axis==='z') quat.setFromEuler(new THREE.Euler(Math.PI/2,0,0)); }
+  else if (sp.t==='tor') { if (sp.axis==='x') quat.setFromEuler(new THREE.Euler(0,Math.PI/2,0)); if (sp.axis==='y') quat.setFromEuler(new THREE.Euler(Math.PI/2,0,0)); }
+  if (sp.rot) quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...sp.rot)));
+  return {g,pos,quat};
+}
+
+const PART = {}, pickables = [];
+const root = new THREE.Group(); scene.add(root);
+for (const p of P){
+  p.meshes = []; PART[p.id] = p;
+  const grp = new THREE.Group(); grp.userData.pid = p.id; root.add(grp); p.group = grp;
+  for (const sp of p.g()){
+    const {g,pos,quat} = makeGeo(sp);
+    const key = sp.c || p.c, md = MATS[key];
+    const mat = new THREE.MeshStandardMaterial({color:md.c,metalness:md.m,roughness:md.r,transparent:md.o!=null,opacity:md.o ?? 1});
+    const m = new THREE.Mesh(g,mat);
+    m.position.copy(pos); if (quat) m.quaternion.copy(quat); if (sp.sc) m.scale.set(...sp.sc);
+    m.userData = {pid:p.id, key, baseOpacity:md.o ?? 1, base:m.position.clone()};
+    grp.add(m); p.meshes.push(m); pickables.push(m);
+  }
+}
+// explode vectors: per mesh (or whole part), from group offset + spread from the group anchor
+for (const p of P){
+  const eg = EG[p.x], ex = p.ex || [0,0,0];
+  const center = q => new THREE.Box3().setFromObject(q).getCenter(new THREE.Vector3());
+  const pc = center(p.group);
+  for (const m of p.meshes){
+    const c = p.whole ? pc : center(m);
+    m.userData.ev = new THREE.Vector3(
+      eg.o[0] + (c.x-eg.a[0])*eg.k[0] + ex[0],
+      eg.o[1] + (c.y-eg.a[1])*eg.k[1] + ex[1],
+      eg.o[2] + (c.z-eg.a[2])*eg.k[2] + ex[2]);
+  }
+}
+// reverse dependency index
+for (const p of P){ p.by = []; }
+for (const p of P){ for (const d of p.needs){ if (PART[d]) PART[d].by.push(p.id); } }
+
+/* ---------- state & highlighting ---------- */
+const S = {sys:null, sel:null, hover:null, xray:false, t:0, tt:0, paint:PAINTS[0][1]};
+const amber = new THREE.Color('#ffb000'), cyan = new THREE.Color('#38d0ff'), white = new THREE.Color('#ffffff');
+
+function apply(){
+  const selP = S.sel && PART[S.sel];
+  const related = new Set(selP ? [...selP.needs, ...selP.by] : []);
+  const hideBody = S.xray || (selP && !selP.s.includes('body') && !selP.s.includes('lit'));
+  const sc = S.sys ? new THREE.Color(SYS[S.sys].c) : null;
+  for (const p of P){
+    const inSys = !S.sys || p.s.includes(S.sys), isSel = p.id===S.sel, isRel = related.has(p.id);
+    const isShell = p.x==='body' || p.x==='lit';
+    let ghost = (S.sys && !inSys && !isSel && !isRel) || (!S.sys && hideBody && isShell && !isSel && !isRel);
+    if (selP && !S.sys && p.x==='int' && hideBody && !isSel && !isRel) ghost = true;
+    p.ghost = ghost;
+    const dim = !ghost && selP && !S.sys && !isSel && !isRel;
+    for (const m of p.meshes){
+      const mt = m.material;
+      if (m.userData.key==='paint') mt.color.set(S.paint);
+      if (ghost){ mt.transparent = true; mt.opacity = S.sys ? 0.05 : 0.08; mt.depthWrite = false; mt.emissive.setRGB(0,0,0); }
+      else if (dim){ mt.transparent = true; mt.opacity = 0.2; mt.depthWrite = false; mt.emissive.setRGB(0,0,0); }
+      else {
+        mt.opacity = m.userData.baseOpacity; mt.transparent = m.userData.baseOpacity<1; mt.depthWrite = true;
+        if (isSel){ mt.emissive.copy(amber); mt.emissiveIntensity = 0.6; }
+        else if (isRel){ mt.emissive.copy(cyan); mt.emissiveIntensity = 0.32; }
+        else if (S.sys && inSys){ mt.emissive.copy(sc); mt.emissiveIntensity = 0.38; }
+        else if (S.hover===p.id){ mt.emissive.copy(white); mt.emissiveIntensity = 0.16; }
+        else { mt.emissive.setRGB(0,0,0); }
+      }
+      mt.needsUpdate = true;
+    }
+  }
+  const lg = document.getElementById('legend');
+  if (selP){ lg.style.display='block'; lg.innerHTML = '<b style="color:#e09a00">■</b> selected &nbsp; <b style="color:#1aa7d6">■</b> depends on / needed by'; }
+  else if (S.sys){ lg.style.display='block'; lg.innerHTML = `<b style="color:${SYS[S.sys].c}">■</b> ${esc(SYS[S.sys].n)}: ${P.filter(p=>p.s.includes(S.sys)).length} parts`; }
+  else lg.style.display='none';
+}
+function setExplode(t){ for (const p of P) for (const m of p.meshes) m.position.copy(m.userData.base).addScaledVector(m.userData.ev,t); }
+
+/* ---------- UI ---------- */
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sysEl = document.getElementById('systems'), cardEl = document.getElementById('card'), resEl = document.getElementById('results');
+
+function renderSystems(){
+  sysEl.innerHTML = SYSTEMS.map(([k,n,c])=>{
+    const parts = P.filter(p=>p.s.includes(k));
+    const on = S.sys===k;
+    return `<button class="sys${on?' on':''}" data-sys="${k}" aria-expanded="${on}"><i style="background:${c}"></i>${esc(n)}<em>${parts.length}</em></button>`+
+      (on ? `<div class="plist">${parts.map(p=>`<button class="pi${S.sel===p.id?' on':''}" data-pid="${p.id}">${esc(p.n)}</button>`).join('')}</div>` : '');
+  }).join('');
+}
+const chip = id => PART[id] ? `<button class="chip" data-pid="${id}">${esc(PART[id].n)}</button>` : '';
+function renderCard(){
+  const p = S.sel && PART[S.sel];
+  if (!p){
+    cardEl.classList.remove('open');
+    cardEl.innerHTML = `<div class="empty"><h2>Pick a part</h2><p>Click anything on the truck, or choose a system on the left to light it up and list its parts.</p><p style="margin-top:14px">${P.length} parts across ${SYSTEMS.length} systems.</p></div>`;
+    return;
+  }
+  const q = encodeURIComponent(`${VEH} ${p.n.replace(/\s*\(.*?\)/g,'').replace(/—.*$/,'')}`);
+  cardEl.innerHTML = `
+    <div class="ch"><h2>${esc(p.n)}</h2><button class="x" id="closeCard" aria-label="Close">×</button></div>
+    <div class="tags">${p.s.map(k=>`<button class="tag" data-sys="${k}" style="background:${SYS[k].c}">${esc(SYS[k].n)}</button>`).join('')}</div>
+    <div class="sec"><h3>What it does</h3><p>${esc(p.what)}</p></div>
+    <div class="sec"><h3>Where it is</h3><p>${esc(p.loc)}</p></div>
+    <div class="sec"><h3>Depends on</h3>${p.needs.length?`<div class="chips">${p.needs.map(chip).join('')}</div>`:'<p class="none">Nothing upstream: this is a starting point.</p>'}</div>
+    <div class="sec"><h3>Needed by</h3>${p.by.length?`<div class="chips">${p.by.map(chip).join('')}</div>`:'<p class="none">No other modeled parts rely on it directly.</p>'}</div>
+    <div class="sec"><h3>If it fails</h3><p>${esc(p.fail)}</p></div>
+    ${p.issue?`<div class="sec"><h3>Known issue</h3><p class="warn">${esc(p.issue)}</p></div>`:''}
+    ${p.spec?`<div class="sec"><h3>Specs</h3><p class="spec">${esc(p.spec)}</p></div>`:''}
+    <div class="sec"><h3>Part numbers & ordering</h3>
+      <div class="order">
+        <a href="https://www.google.com/search?q=${q}%20part%20number" target="_blank" rel="noopener">Part numbers</a>
+        <a href="https://www.google.com/search?q=site%3Arockauto.com%20${q}" target="_blank" rel="noopener">RockAuto</a>
+        <a href="https://www.ebay.com/sch/i.html?_nkw=${q}" target="_blank" rel="noopener">eBay</a>
+        <a href="https://www.amazon.com/s?k=${q}" target="_blank" rel="noopener">Amazon</a>
+      </div>
+      <p class="fine">Live part-number lookup is coming in phase 3. Until then these open searches for this truck and part. Confirm against your VIN and glovebox RPO codes.</p>
+    </div>
+    <div class="sec"><button class="btn" id="focusBtn" style="width:100%">Fly to this part</button></div>`;
+  cardEl.classList.add('open');
+  cardEl.scrollTop = 0;
+}
+function renderResults(){
+  const v = document.getElementById('q').value.trim().toLowerCase();
+  if (!v){ resEl.innerHTML=''; return; }
+  const hits = P.filter(p=>(p.n+' '+p.what).toLowerCase().includes(v)).slice(0,12);
+  resEl.innerHTML = `<div class="lbl">${hits.length?'Matches':'No matching parts'}</div>` + hits.map(p=>`<button class="pi${S.sel===p.id?' on':''}" data-pid="${p.id}">${esc(p.n)}</button>`).join('');
+}
+function select(id, fly=false){
+  S.sel = id || null;
+  if (S.sel && S.sys && !PART[S.sel].s.includes(S.sys)) S.sys = null;
+  apply(); renderSystems(); renderCard(); renderResults();
+  if (S.sel && fly) focusOn(PART[S.sel]);
+}
+function setSystem(k){
+  S.sys = S.sys===k ? null : k;
+  if (S.sel && S.sys && !PART[S.sel].s.includes(S.sys)) S.sel = null;
+  apply(); renderSystems(); renderCard();
+}
+
+document.addEventListener('click', e=>{
+  const pi = e.target.closest('[data-pid]'); if (pi){ select(pi.dataset.pid, true); return; }
+  const sy = e.target.closest('[data-sys]'); if (sy){ setSystem(sy.dataset.sys); return; }
+  if (e.target.id==='closeCard') select(null);
+  if (e.target.id==='focusBtn' && S.sel) focusOn(PART[S.sel]);
+});
+document.getElementById('q').addEventListener('input', renderResults);
+
+const spread = document.getElementById('spread'), exBtn = document.getElementById('explodeBtn');
+const syncEx = () => { exBtn.textContent = S.tt>0.5 ? 'Assemble' : 'Explode'; };
+exBtn.addEventListener('click', ()=>{ S.tt = S.tt>0.5 ? 0 : 1; spread.value = S.tt*100; syncEx(); if (!S.sel){ const v = homeView(S.tt>0.5); flyTo(v.tgt,v.pos); } });
+spread.addEventListener('input', ()=>{ S.tt = spread.value/100; syncEx(); });
+const xr = document.getElementById('xray');
+xr.addEventListener('click', ()=>{ S.xray = !S.xray; xr.setAttribute('aria-pressed',S.xray); apply(); });
+document.getElementById('reset').addEventListener('click', ()=>{ const v = homeView(S.tt>0.5); flyTo(v.tgt,v.pos); });
+const paintEl = document.getElementById('paint');
+paintEl.innerHTML = PAINTS.map(([n,c],i)=>`<button style="background:${c}" title="${n}" aria-label="${n}" aria-pressed="${i===0}" data-paint="${c}"></button>`).join('');
+paintEl.addEventListener('click', e=>{ const b = e.target.closest('[data-paint]'); if (!b) return; S.paint = b.dataset.paint; paintEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); apply(); });
+document.addEventListener('keydown', e=>{ if (e.key==='Escape'){ if (S.sel) select(null); else if (S.sys) setSystem(S.sys); } });
+
+/* ---------- picking ---------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
+function pick(ev){
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((ev.clientX-r.left)/r.width)*2-1, -((ev.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(ndc,camera);
+  for (const h of ray.intersectObjects(pickables,false)){ const p = PART[h.object.userData.pid]; if (!p.ghost) return p; }
+  return null;
+}
+let down = null;
+canvas.addEventListener('pointerdown', e=>{ down = {x:e.clientX,y:e.clientY}; });
+canvas.addEventListener('pointerup', e=>{
+  if (!down) return; const moved = Math.hypot(e.clientX-down.x,e.clientY-down.y); down = null;
+  if (moved>6) return;
+  const p = pick(e); select(p ? p.id : null);
+});
+let hoverQ = null;
+canvas.addEventListener('pointermove', e=>{
+  if (e.pointerType!=='mouse') return;
+  hoverQ = e;
+});
+canvas.addEventListener('pointerleave', ()=>{ hoverQ = null; tip.style.display='none'; if (S.hover){ S.hover=null; apply(); } });
+function doHover(){
+  if (!hoverQ) return; const e = hoverQ; hoverQ = null;
+  const p = pick(e), id = p ? p.id : null;
+  if (id !== S.hover){ S.hover = id; apply(); canvas.style.cursor = id ? 'pointer' : 'grab'; }
+  if (p){ const r = stage.getBoundingClientRect(); tip.textContent = p.n; tip.style.left = (e.clientX-r.left)+'px'; tip.style.top = (e.clientY-r.top)+'px'; tip.style.display='block'; }
+  else tip.style.display='none';
+}
+
+/* ---------- camera flights ---------- */
+let flight = null;
+function flyTo(tgt,pos){ flight = {t0:performance.now(), d:650, ft:controls.target.clone(), fp:camera.position.clone(), tt:tgt, tp:pos}; }
+function focusOn(p){
+  const box = new THREE.Box3().setFromObject(p.group), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const dist = Math.min(Math.max(size*3.2,2.4),8);
+  flyTo(c, c.clone().addScaledVector(dir,dist));
+}
+
+/* ---------- loop ---------- */
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function tick(now){
+  requestAnimationFrame(tick);
+  if (Math.abs(S.tt-S.t)>0.0005){ S.t = reduce ? S.tt : S.t + (S.tt-S.t)*0.1; setExplode(S.t); }
+  if (flight){
+    let k = reduce ? 1 : Math.min(1,(now-flight.t0)/flight.d); k = k<0.5 ? 2*k*k : 1-((-2*k+2)**2)/2;
+    controls.target.lerpVectors(flight.ft,flight.tt,k); camera.position.lerpVectors(flight.fp,flight.tp,k);
+    if (k>=1) flight = null;
+  }
+  doHover(); controls.update(); renderer.render(scene,camera);
+}
+resize(); { const v = homeView(false); camera.position.copy(v.pos); controls.target.copy(v.tgt); } apply(); renderSystems(); renderCard(); requestAnimationFrame(tick);
+window.__teardown = {P, PART, S, select, setSystem};
+</script>
+</body>
+</html>
