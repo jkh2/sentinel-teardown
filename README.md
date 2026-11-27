@@ -2,7 +2,7 @@
 
 An interactive 3D parts explorer for vehicles. Rotate the truck, explode it into its parts, light up a system (drivetrain, brakes, cooling, electrical and more), and click any part to see what it does, what it depends on, what depends on it, what happens when it fails, and where to search for it.
 
-**Live:** https://jkh2.github.io/sentinel-teardown/
+**Live:** https://jameskeithharwood.com/sentinel-teardown/
 
 ## Current vehicle
 
