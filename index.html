@@ -57,7 +57,9 @@ aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto
 .sw button{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);padding:0}
 .sw button[aria-pressed=true]{border-color:var(--ink)}
 .tip{position:absolute;pointer-events:none;padding:4px 9px;border-radius:4px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;white-space:nowrap;transform:translate(12px,-28px);display:none}
-.legend{position:absolute;top:12px;left:12px;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;display:none}
+.legend{position:absolute;top:12px;left:12px;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 4px 4px 10px;display:none;align-items:center;gap:10px;max-width:calc(100% - 24px)}
+.legend .all{border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:6px 10px;min-height:34px;font-weight:600;font-size:13px;color:var(--ink);white-space:nowrap}
+.legend .all:hover{border-color:var(--ink)}
 .legend b{color:var(--ink)}
 .card{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
 .card .empty{color:var(--mute);margin-top:40px;text-align:center;padding:0 10px}
@@ -128,7 +130,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto
       <button class="btn primary" id="explodeBtn">Explode</button>
       <label class="rng">Spread <input type="range" id="spread" min="0" max="100" value="0" aria-label="Explode amount"></label>
       <button class="btn tog" id="xray" aria-pressed="false">X-ray body</button>
-      <button class="btn" id="reset">Reset view</button>
+      <button class="btn" id="reset">Whole truck</button>
       <div class="sw" id="paint" aria-label="Paint colour"></div>
     </div>
   </main>
@@ -650,8 +652,9 @@ function apply(){
     }
   }
   const lg = document.getElementById('legend');
-  if (selP){ lg.style.display='block'; lg.innerHTML = '<b style="color:#e09a00">■</b> selected &nbsp; <b style="color:#1aa7d6">■</b> depends on / needed by'; }
-  else if (S.sys){ lg.style.display='block'; lg.innerHTML = `<b style="color:${SYS[S.sys].c}">■</b> ${esc(SYS[S.sys].n)}: ${P.filter(p=>p.s.includes(S.sys)).length} parts`; }
+  const allBtn = '<button class="all" data-showall>Show whole truck</button>';
+  if (selP){ lg.style.display='flex'; lg.innerHTML = '<span><b style="color:#e09a00">■</b> selected &nbsp; <b style="color:#1aa7d6">■</b> depends on / needed by</span>'+allBtn; }
+  else if (S.sys){ lg.style.display='flex'; lg.innerHTML = `<span><b style="color:${SYS[S.sys].c}">■</b> ${esc(SYS[S.sys].n)}: ${P.filter(p=>p.s.includes(S.sys)).length} parts</span>`+allBtn; }
   else lg.style.display='none';
 }
 function setExplode(t){ for (const p of P) for (const m of p.meshes) m.position.copy(m.userData.base).addScaledVector(m.userData.ev,t); }
@@ -721,6 +724,7 @@ function setSystem(k){
 document.addEventListener('click', e=>{
   const pi = e.target.closest('[data-pid]'); if (pi){ select(pi.dataset.pid, true); return; }
   const sy = e.target.closest('[data-sys]'); if (sy){ setSystem(sy.dataset.sys); return; }
+  if (e.target.closest('[data-showall]')){ showAll(); return; }
   if (e.target.id==='closeCard') select(null);
   if (e.target.id==='focusBtn' && S.sel) focusOn(PART[S.sel]);
 });
@@ -732,7 +736,14 @@ exBtn.addEventListener('click', ()=>{ S.tt = S.tt>0.5 ? 0 : 1; spread.value = S.
 spread.addEventListener('input', ()=>{ S.tt = spread.value/100; syncEx(); });
 const xr = document.getElementById('xray');
 xr.addEventListener('click', ()=>{ S.xray = !S.xray; xr.setAttribute('aria-pressed',S.xray); apply(); });
-document.getElementById('reset').addEventListener('click', ()=>{ const v = homeView(S.tt>0.5); flyTo(v.tgt,v.pos); });
+function showAll(){ // back to the default view: whole truck, assembled, nothing selected
+  S.sys = null; S.sel = null; S.xray = false; xr.setAttribute('aria-pressed','false');
+  S.tt = 0; spread.value = 0; syncEx();
+  document.getElementById('q').value = '';
+  apply(); renderSystems(); renderCard(); renderResults();
+  const v = homeView(false); flyTo(v.tgt,v.pos);
+}
+document.getElementById('reset').addEventListener('click', showAll);
 const paintEl = document.getElementById('paint');
 paintEl.innerHTML = PAINTS.map(([n,c],i)=>`<button style="background:${c}" title="${n}" aria-label="${n}" aria-pressed="${i===0}" data-paint="${c}"></button>`).join('');
 paintEl.addEventListener('click', e=>{ const b = e.target.closest('[data-paint]'); if (!b) return; S.paint = b.dataset.paint; paintEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); apply(); });
@@ -752,7 +763,10 @@ canvas.addEventListener('pointerdown', e=>{ down = {x:e.clientX,y:e.clientY}; })
 canvas.addEventListener('pointerup', e=>{
   if (!down) return; const moved = Math.hypot(e.clientX-down.x,e.clientY-down.y); down = null;
   if (moved>6) return;
-  const p = pick(e); select(p ? p.id : null);
+  const p = pick(e);
+  if (p) select(p.id);
+  else if (S.sel) select(null);
+  else if (S.sys) setSystem(S.sys); // clicking empty space backs out of a system
 });
 let hoverQ = null;
 canvas.addEventListener('pointermove', e=>{
